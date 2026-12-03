@@ -123,7 +123,13 @@ object T {
         ust.gravity = Gravity.CENTER_VERTICAL
         val gr = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(bas, bit))
         ust.background = gr
-        ust.setPadding(dp(a, 20), dp(a, 18), dp(a, 16), dp(a, 22))
+        ust.setPadding(dp(a, 16), dp(a, 14), dp(a, 16), dp(a, 18))
+
+        val logo = android.widget.ImageView(a)
+        logo.setImageResource(R.mipmap.ic_launcher_round)
+        val logoLp = LinearLayout.LayoutParams(dp(a, 44), dp(a, 44))
+        logoLp.rightMargin = dp(a, 12)
+        ust.addView(logo, logoLp)
 
         val metinler = LinearLayout(a)
         metinler.orientation = LinearLayout.VERTICAL
