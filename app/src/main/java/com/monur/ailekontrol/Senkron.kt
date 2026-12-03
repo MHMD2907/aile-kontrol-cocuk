@@ -70,6 +70,14 @@ object Senkron {
         "filtre" to Ayarlar.filtre(c)
     )
 
+    // Sadece PIN'i buluta gonder (kurallari EZMEDEN)
+    fun pinGonder(c: Context) {
+        if (!Ayarlar.bagli(c)) return
+        Bulut.girisYap(c, {
+            cihazRef(c).set(hashMapOf("ayarlar" to hashMapOf("pin" to Ayarlar.pin(c))), SetOptions.merge())
+        })
+    }
+
     fun ayarlariYukle(c: Context) {
         if (!Ayarlar.bagli(c)) return
         Bulut.girisYap(c, {

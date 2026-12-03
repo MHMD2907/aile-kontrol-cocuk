@@ -1,4 +1,4 @@
-// surum: 0.12.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
+// surum: 0.13.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
 package com.monur.aileebeveyn
 
 import android.annotation.SuppressLint
@@ -417,6 +417,12 @@ class CihazActivity : AppCompatActivity() {
                     bekleyenKonum = null
                 }
             }
+            harita.addJavascriptInterface(object {
+                @android.webkit.JavascriptInterface
+                fun secilen(lat: Double, lng: Double) {
+                    runOnUiThread { noktaSecildi(lat, lng) }
+                }
+            }, "Kopru")
             harita.loadDataWithBaseURL("https://aile.local/", HARITA_HTML, "text/html", "utf-8", null)
             harita.setOnTouchListener { v, _ ->
                 v.parent.requestDisallowInterceptTouchEvent(true)
@@ -441,6 +447,7 @@ class CihazActivity : AppCompatActivity() {
         k.addView(T.ikinci(this, "Telefonu Çaldır (sessizde bile)") { telefonuCaldir() }, T.genis(T.dp(this, 18)))
 
         k.addView(T.yazi(this, "Güvenli bölgeler", 15f, T.YAZI, true))
+        k.addView(T.yazi(this, "Haritayı açıp bir noktaya dokunarak da Ev/Okul seçebilirsiniz.", 12f, T.SOLUK), T.genis(T.dp(this, 4)))
         bolgeYazi = T.yazi(this, "Henüz bölge yok.", 13f, T.SOLUK)
         bolgeYazi.setPadding(0, T.dp(this, 4), 0, T.dp(this, 8))
         k.addView(bolgeYazi)
@@ -539,6 +546,11 @@ class CihazActivity : AppCompatActivity() {
             lp.rightMargin = T.dp(this, 8)
             hazir.addView(b, lp)
         }
+        val ozelB = T.rozet(this, "Özel…", T.BASLIK_ACIK, T.BASLIK)
+        ozelB.textSize = 14f
+        ozelB.setPadding(T.dp(this, 14), T.dp(this, 8), T.dp(this, 14), T.dp(this, 8))
+        ozelB.setOnClickListener { ozelLimit() }
+        hazir.addView(ozelB)
         val yatay = HorizontalScrollView(this)
         yatay.isHorizontalScrollBarEnabled = false
         yatay.addView(hazir)
@@ -1166,6 +1178,28 @@ class CihazActivity : AppCompatActivity() {
         kaydet(hashMapOf("ayarlar.kilitli" to yeni), if (yeni) "Cihaz kilitlendi" else "Kilit acildi")
     }
 
+    private fun ozelLimit() {
+        val d = son
+        val alan = EditText(this)
+        alan.inputType = android.text.InputType.TYPE_CLASS_NUMBER
+        alan.hint = "Dakika (0 = limitsiz)"
+        if (d != null && Yardim.limit(d) > 0) alan.setText(Yardim.limit(d).toString())
+        val kap = LinearLayout(this)
+        kap.setPadding(T.dp(this, 20), 0, T.dp(this, 20), 0)
+        kap.addView(alan, T.genis())
+        AlertDialog.Builder(this)
+            .setTitle("Özel günlük süre")
+            .setMessage("Kaç dakika olsun? Örnek: 90 = 1 saat 30 dakika.")
+            .setView(kap)
+            .setPositiveButton("Kaydet") { _, _ ->
+                val dk = alan.text.toString().trim().toIntOrNull()
+                if (dk == null || dk < 0) mesaj("Geçersiz değer")
+                else limitKaydet(dk.coerceAtMost(24 * 60))
+            }
+            .setNegativeButton("İptal", null)
+            .show()
+    }
+
     private fun limitKaydet(dk: Int) {
         kaydet(hashMapOf("ayarlar.limitDk" to dk.coerceAtLeast(0)), "Limit: " + Yardim.limitYaz(dk))
     }
@@ -1395,6 +1429,7 @@ var m=null,c=null,ilk=true;
 var bl=[];
 function bolgeler(a){bl.forEach(function(x){h.removeLayer(x)});bl=[];
  a.forEach(function(b){bl.push(L.circle([b[0],b[1]],{radius:b[2],color:'#10B981',weight:2,fillOpacity:0.08}).addTo(h))});}
+h.on('click', function(e){ if(window.Kopru && Kopru.secilen) Kopru.secilen(e.latlng.lat, e.latlng.lng); });
 function konum(lat,lng,acc){
  if(m==null){m=L.circleMarker([lat,lng],{radius:9,color:'#fff',weight:3,fillColor:'#4F46E5',fillOpacity:1}).addTo(h);
   c=L.circle([lat,lng],{radius:acc,color:'#4F46E5',weight:1,fillOpacity:0.12}).addTo(h);}
