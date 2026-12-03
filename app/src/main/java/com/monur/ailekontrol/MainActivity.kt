@@ -1,4 +1,4 @@
-// surum: 1.0.0 - M-ONUR Aile Cocuk Kontrol (cocuk) - ana ekran (kurulum sihirbazi + sade gorunum)
+// surum: 1.0.1 - M-ONUR Aile Cocuk Kontrol (cocuk) - ana ekran (kurulum sihirbazi + sade gorunum)
 package com.monur.ailekontrol
 
 import android.Manifest
@@ -60,19 +60,34 @@ class MainActivity : AppCompatActivity() {
         zamanlayici.post(tazele)
     }
 
+    private var filtreSoruldu = false
+
     private fun filtreSenkron() {
-        if (Ayarlar.filtre(this)) {
-            val niyet = VpnService.prepare(this)
-            if (niyet != null) {
-                try {
-                    startActivityForResult(niyet, 9)
-                } catch (e: Exception) {
+        try {
+            if (Ayarlar.filtre(this)) {
+                val niyet = VpnService.prepare(this)
+                if (niyet == null) {
+                    // Izin zaten var -> baslat
+                    startService(Intent(this, FiltreVpnServisi::class.java))
+                } else if (!filtreSoruldu) {
+                    // Izni oturumda sadece bir kez sor, dongu olmasin
+                    filtreSoruldu = true
+                    AlertDialog.Builder(this)
+                        .setTitle("İçerik filtresi")
+                        .setMessage("Ebeveyn, zararlı ve yetişkin siteleri engellemek için içerik filtresini açtı. Bunun için bir kez VPN izni gerekiyor. İzin vermek ister misiniz?")
+                        .setPositiveButton("İzin ver") { _, _ ->
+                            try {
+                                startActivityForResult(niyet, 9)
+                            } catch (e: Exception) {
+                            }
+                        }
+                        .setNegativeButton("Şimdi değil", null)
+                        .show()
                 }
             } else {
-                startService(Intent(this, FiltreVpnServisi::class.java))
+                startService(Intent(this, FiltreVpnServisi::class.java).setAction("dur"))
             }
-        } else {
-            startService(Intent(this, FiltreVpnServisi::class.java).setAction("dur"))
+        } catch (e: Exception) {
         }
     }
 
