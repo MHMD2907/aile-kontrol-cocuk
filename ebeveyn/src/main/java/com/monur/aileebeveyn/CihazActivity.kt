@@ -1,4 +1,4 @@
-// surum: 0.7.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
+// surum: 0.8.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
 package com.monur.aileebeveyn
 
 import android.annotation.SuppressLint
@@ -57,6 +57,7 @@ class CihazActivity : AppCompatActivity() {
     // konum
     private lateinit var harita: WebView
     private var haritaHazir = false
+    private var haritaVar = false
     private var bekleyenKonum: String? = null
     private lateinit var konumYazi: TextView
     private lateinit var canliBtn: TextView
@@ -127,20 +128,24 @@ class CihazActivity : AppCompatActivity() {
         val ic = sayfa.icerik
         val bosluk = T.dp(this, 14)
 
-        ic.addView(ozetKarti(), T.genis(bosluk))
-        istekKart = istekKartiKur()
-        ic.addView(istekKart, T.genis(bosluk))
-        uyariKart = uyariKartiKur()
-        ic.addView(uyariKart, T.genis(bosluk))
-        ic.addView(konumKarti(), T.genis(bosluk))
-        ic.addView(kullanimKarti(), T.genis(bosluk))
-        ic.addView(haftaKarti(), T.genis(bosluk))
-        ic.addView(olayKarti(), T.genis(bosluk))
-        ic.addView(kurallarKarti(), T.genis(bosluk))
-        ic.addView(uygulamalarKarti(), T.genis(bosluk))
+        try {
+            ic.addView(ozetKarti(), T.genis(bosluk))
+            istekKart = istekKartiKur()
+            ic.addView(istekKart, T.genis(bosluk))
+            uyariKart = uyariKartiKur()
+            ic.addView(uyariKart, T.genis(bosluk))
+            ic.addView(konumKarti(), T.genis(bosluk))
+            ic.addView(kullanimKarti(), T.genis(bosluk))
+            ic.addView(haftaKarti(), T.genis(bosluk))
+            ic.addView(olayKarti(), T.genis(bosluk))
+            ic.addView(kurallarKarti(), T.genis(bosluk))
+            ic.addView(uygulamalarKarti(), T.genis(bosluk))
 
-        val cikar = T.buton(this, "Bu Cihazı Aileden Çıkar", T.KIRMIZI_ACIK, T.KIRMIZI) { cihaziCikar() }
-        ic.addView(cikar, T.genis())
+            val cikar = T.buton(this, "Bu Cihazı Aileden Çıkar", T.KIRMIZI_ACIK, T.KIRMIZI) { cihaziCikar() }
+            ic.addView(cikar, T.genis())
+        } catch (e: Exception) {
+            ic.addView(T.yazi(this, "Ekran olusturma hatasi: " + e.toString(), 13f, T.KIRMIZI), T.genis())
+        }
 
         Bulut.girisYap(this, {
             ref.update("konumIste", System.currentTimeMillis())
@@ -149,7 +154,11 @@ class CihazActivity : AppCompatActivity() {
                     durumYazi.text = "Baglanti hatasi: " + e.message
                 } else if (d != null && d.exists()) {
                     son = d
-                    guncelle(d)
+                    try {
+                        guncelle(d)
+                    } catch (ex: Exception) {
+                        android.widget.Toast.makeText(this, "Görüntüleme hatası: " + ex.toString(), android.widget.Toast.LENGTH_LONG).show()
+                    }
                 } else if (d != null) {
                     finish()
                 }
@@ -165,7 +174,7 @@ class CihazActivity : AppCompatActivity() {
     override fun onDestroy() {
         dinleyici?.remove()
         zamanlayici.removeCallbacksAndMessages(null)
-        if (::harita.isInitialized) harita.destroy()
+        if (haritaVar && ::harita.isInitialized) harita.destroy()
         super.onDestroy()
     }
 
@@ -305,24 +314,29 @@ class CihazActivity : AppCompatActivity() {
         haritaBolum.orientation = LinearLayout.VERTICAL
         haritaBolum.visibility = View.GONE
 
-        harita = WebView(this)
-        harita.settings.javaScriptEnabled = true
-        harita.settings.domStorageEnabled = true
-        harita.webViewClient = object : WebViewClient() {
-            override fun onPageFinished(view: WebView?, url: String?) {
-                haritaHazir = true
-                bekleyenKonum?.let { harita.evaluateJavascript(it, null) }
-                bekleyenKonum = null
+        try {
+            harita = WebView(this)
+            harita.settings.javaScriptEnabled = true
+            harita.settings.domStorageEnabled = true
+            harita.webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    haritaHazir = true
+                    bekleyenKonum?.let { harita.evaluateJavascript(it, null) }
+                    bekleyenKonum = null
+                }
             }
+            harita.loadDataWithBaseURL("https://aile.local/", HARITA_HTML, "text/html", "utf-8", null)
+            harita.setOnTouchListener { v, _ ->
+                v.parent.requestDisallowInterceptTouchEvent(true)
+                false
+            }
+            val hlp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, T.dp(this, 240))
+            hlp.bottomMargin = T.dp(this, 10)
+            haritaBolum.addView(harita, hlp)
+            haritaVar = true
+        } catch (e: Exception) {
+            haritaBolum.addView(T.yazi(this, "Harita bu cihazda acilamadi; 'Haritalarda Ac' ile Google Haritalar'da gorebilirsiniz.", 13f, T.SOLUK), T.genis())
         }
-        harita.loadDataWithBaseURL("https://aile.local/", HARITA_HTML, "text/html", "utf-8", null)
-        harita.setOnTouchListener { v, _ ->
-            v.parent.requestDisallowInterceptTouchEvent(true)
-            false
-        }
-        val hlp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, T.dp(this, 240))
-        hlp.bottomMargin = T.dp(this, 10)
-        haritaBolum.addView(harita, hlp)
 
         val satir = LinearLayout(this)
         satir.orientation = LinearLayout.HORIZONTAL
@@ -1152,6 +1166,7 @@ class CihazActivity : AppCompatActivity() {
     }
 
     private fun haritaJs(js: String) {
+        if (!haritaVar) return
         if (haritaHazir) harita.evaluateJavascript(js, null) else bekleyenKonum = (bekleyenKonum ?: "") + js
     }
 
