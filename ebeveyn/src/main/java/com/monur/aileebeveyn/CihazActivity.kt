@@ -1,4 +1,4 @@
-// surum: 0.14.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
+// surum: 0.15.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
 package com.monur.aileebeveyn
 
 import android.annotation.SuppressLint
@@ -41,6 +41,9 @@ class CihazActivity : AppCompatActivity() {
     // ozet
     private lateinit var halka: Halka
     private lateinit var ozetYazi: TextView
+    private lateinit var sayacYazi: TextView
+    private var sayacSn: Long = -1L
+    private var sayacTik = false
     private lateinit var durumYazi: TextView
     private lateinit var kilitBtn: TextView
     private lateinit var avatarYazi: TextView
@@ -167,9 +170,39 @@ class CihazActivity : AppCompatActivity() {
         }, { durumYazi.text = it })
     }
 
+    override fun onResume() {
+        super.onResume()
+        zamanlayici.removeCallbacks(sayacRun)
+        zamanlayici.post(sayacRun)
+    }
+
     override fun onPause() {
         if (canli && ::ref.isInitialized) canliKapat()
+        zamanlayici.removeCallbacks(sayacRun)
         super.onPause()
+    }
+
+    private val sayacRun = object : Runnable {
+        override fun run() {
+            if (sayacTik && sayacSn > 0) {
+                sayacSn--
+                sayacYaz()
+            }
+            zamanlayici.postDelayed(this, 1000)
+        }
+    }
+
+    private fun sayacYaz() {
+        if (sayacSn < 0) {
+            sayacYazi.text = ""
+            return
+        }
+        val sn = sayacSn
+        val sa = sn / 3600
+        val dk = (sn % 3600) / 60
+        val san = sn % 60
+        sayacYazi.text = if (sa > 0) String.format("%d:%02d:%02d", sa, dk, san) else String.format("%02d:%02d", dk, san)
+        sayacYazi.setTextColor(if (sayacSn <= 300) T.KIRMIZI else T.BASLIK)
     }
 
     override fun onDestroy() {
@@ -203,9 +236,15 @@ class CihazActivity : AppCompatActivity() {
         halka = Halka(this, 150)
         k.addView(halka)
 
+        sayacYazi = T.yazi(this, "", 34f, T.BASLIK, true)
+        sayacYazi.gravity = Gravity.CENTER
+        sayacYazi.setPadding(0, T.dp(this, 8), 0, 0)
+        sayacYazi.visibility = View.GONE
+        k.addView(sayacYazi, T.genis())
+
         ozetYazi = T.yazi(this, "", 16f, T.YAZI, true)
         ozetYazi.gravity = Gravity.CENTER
-        ozetYazi.setPadding(0, T.dp(this, 10), 0, 0)
+        ozetYazi.setPadding(0, T.dp(this, 6), 0, 0)
         k.addView(ozetYazi, T.genis())
 
         durumYazi = T.yazi(this, "", 14f, T.SOLUK)
@@ -219,11 +258,7 @@ class CihazActivity : AppCompatActivity() {
         satir.addView(kilitBtn, T.agirlik(0, T.dp(this, 6)))
         satir.addView(T.ikinci(this, "Ek Süre Ver") { ekSureVer() }, T.agirlik(T.dp(this, 6), 0))
         k.addView(satir, T.genis(T.dp(this, 8)))
-        val satir2 = LinearLayout(this)
-        satir2.orientation = LinearLayout.HORIZONTAL
-        satir2.addView(T.ikinci(this, "Ödül Ver") { odulVer() }, T.agirlik(0, T.dp(this, 6)))
-        satir2.addView(T.ikinci(this, "İsim Değiştir") { isimDegistir() }, T.agirlik(T.dp(this, 6), 0))
-        k.addView(satir2, T.genis())
+        k.addView(T.ikinci(this, "İsim Değiştir") { isimDegistir() }, T.genis())
         return k
     }
 
@@ -776,6 +811,16 @@ class CihazActivity : AppCompatActivity() {
         val bugun = Yardim.bugunDk(d)
         val toplamLimit = Yardim.limitBugun(d) + ek
         val kalan = toplamLimit - bugun
+        if (Yardim.limitBugun(d) > 0) {
+            sayacSn = (kalan.coerceAtLeast(0L)) * 60L
+            sayacTik = Yardim.cevrimici(d) && kalan > 0 && !Yardim.kilitli(d)
+            sayacYazi.visibility = View.VISIBLE
+            sayacYaz()
+        } else {
+            sayacTik = false
+            sayacSn = -1L
+            sayacYazi.visibility = View.GONE
+        }
         ozetYazi.text = "Bugün " + Yardim.sure(bugun) + " kullandı" +
             (if (Yardim.limitBugun(d) > 0) "\nLimit " + Yardim.sure(Yardim.limitBugun(d).toLong()) + (if (ek > 0) " + " + ek + " dk ek" else "") +
                 "\nKalan: " + (if (kalan > 0) Yardim.sure(kalan.toLong()) else "doldu") else "\nLimit yok")
@@ -1215,17 +1260,38 @@ class CihazActivity : AppCompatActivity() {
     }
 
     private fun ekSureVer() {
-        val secenekler = arrayOf("+15 dakika", "+30 dakika", "+1 saat", "Bugunku ek sureyi sifirla")
+        val secenekler = arrayOf("+15 dakika", "+30 dakika", "+1 saat", "Özel (dakika gir)…", "Bugünkü ek süreyi sıfırla")
         AlertDialog.Builder(this)
-            .setTitle("Bugun icin ek sure")
+            .setTitle("Bugün için ek süre")
             .setItems(secenekler) { _, i ->
                 when (i) {
                     0 -> ekSureEkle(15)
                     1 -> ekSureEkle(30)
                     2 -> ekSureEkle(60)
-                    else -> kaydet(hashMapOf("ayarlar.ekDk" to 0, "ayarlar.ekGun" to Yardim.bugun()), "Ek sure sifirlandi")
+                    3 -> ozelEkSure()
+                    else -> kaydet(hashMapOf("ayarlar.ekDk" to 0, "ayarlar.ekGun" to Yardim.bugun()), "Ek süre sıfırlandı")
                 }
             }
+            .show()
+    }
+
+    private fun ozelEkSure() {
+        val alan = EditText(this)
+        alan.inputType = android.text.InputType.TYPE_CLASS_NUMBER
+        alan.hint = "Dakika"
+        val kap = LinearLayout(this)
+        kap.setPadding(T.dp(this, 20), 0, T.dp(this, 20), 0)
+        kap.addView(alan, T.genis())
+        AlertDialog.Builder(this)
+            .setTitle("Ek süre (dakika)")
+            .setMessage("Bugün için kaç dakika ek süre verilsin?")
+            .setView(kap)
+            .setPositiveButton("Ver") { _, _ ->
+                val dk = alan.text.toString().trim().toIntOrNull()
+                if (dk == null || dk <= 0) mesaj("Geçersiz değer")
+                else ekSureEkle(dk.coerceAtMost(24 * 60))
+            }
+            .setNegativeButton("İptal", null)
             .show()
     }
 
