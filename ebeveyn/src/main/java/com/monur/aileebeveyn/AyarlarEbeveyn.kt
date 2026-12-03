@@ -1,10 +1,12 @@
-// surum: 0.3.0 - M-ONUR Aile Kontrol Ebeveyn - uygulama ayarlari (bildirim/pencere tercihleri)
+// surum: 0.4.0 - M-ONUR Aile Kontrol Ebeveyn - uygulama ayarlari (ekleme, bildirim, cikis)
 package com.monur.aileebeveyn
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.Gravity
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
 
@@ -16,10 +18,16 @@ class AyarlarEbeveyn : AppCompatActivity() {
         val kok = sayfa.icerik
         setContentView(sayfa.kok)
 
+        // --- Ekleme ---
+        val e = T.kart(this)
+        e.addView(T.bolumBaslik(this, "Ekleme"))
+        e.addView(T.buton(this, "+ Çocuk Cihazı Ekle") { cihazEkle() }, T.genis(T.dp(this, 8)))
+        e.addView(T.ikinci(this, "Eş / Ebeveyn Ekle") { esEkle() }, T.genis())
+        kok.addView(e, T.genis(T.dp(this, 14)))
+
+        // --- Bildirimler ---
         val k = T.kart(this)
         k.addView(T.bolumBaslik(this, "Bildirimler"))
-
-        // Yeni uygulama acilir penceresi
         val satir = LinearLayout(this)
         satir.orientation = LinearLayout.HORIZONTAL
         satir.gravity = Gravity.CENTER_VERTICAL
@@ -34,25 +42,50 @@ class AyarlarEbeveyn : AppCompatActivity() {
         sw.setOnCheckedChangeListener { _, acik -> Yardim.yeniPopupKaydet(this, acik) }
         satir.addView(sw)
         k.addView(satir, T.genis())
-
-        val a = T.yazi(
-            this,
-            "Pencere kapaliyken yeni uygulamalar yine de bildirim olarak gelir ve cihaz kartindaki uygulama listesinde 'YENI' etiketiyle gorunur.",
-            13f, T.SOLUK
+        k.addView(
+            T.yazi(this, "Pencere kapalıyken yeni uygulamalar yine de bildirim olarak gelir ve cihaz kartındaki listede 'YENİ' etiketiyle görünür.", 13f, T.SOLUK),
+            T.genis()
         )
-        a.setPadding(0, T.dp(this, 8), 0, 0)
-        k.addView(a)
-
         kok.addView(k, T.genis(T.dp(this, 14)))
 
-        // Bilgi
+        // --- Hakkinda ---
         val b = T.kart(this)
-        b.addView(T.bolumBaslik(this, "Hakkinda"))
+        b.addView(T.bolumBaslik(this, "Hakkında"))
         b.addView(T.yazi(this, "M-ONUR Aile Kontrol - Ebeveyn\nSürüm: v" + BuildConfig.VERSION_CODE + " (" + BuildConfig.VERSION_NAME + ")\nTüm kurallar her cihazın kartından ayarlanır.", 14f, T.SOLUK))
         kok.addView(b, T.genis(T.dp(this, 14)))
 
-        kok.addView(T.buton(this, "Uygulamadan Çık", T.KIRMIZI_ACIK, T.KIRMIZI) {
-            finishAffinity()
-        }, T.genis())
+        kok.addView(T.buton(this, "Uygulamadan Çık", T.KIRMIZI_ACIK, T.KIRMIZI) { finishAffinity() }, T.genis())
     }
+
+    private fun cihazEkle() {
+        val kod = (100000..999999).random().toString()
+        Bulut.girisYap(this, {
+            Bulut.db().collection("eslesme").document(kod)
+                .set(hashMapOf("aileId" to Yardim.aileId(this), "olusturma" to System.currentTimeMillis()))
+                .addOnSuccessListener {
+                    val kap = LinearLayout(this)
+                    kap.orientation = LinearLayout.VERTICAL
+                    kap.gravity = Gravity.CENTER_HORIZONTAL
+                    kap.setPadding(T.dp(this, 20), T.dp(this, 8), T.dp(this, 20), 0)
+                    val kodYazi = T.yazi(this, kod.substring(0, 3) + " " + kod.substring(3), 40f, T.ANA, true)
+                    kodYazi.gravity = Gravity.CENTER
+                    kap.addView(kodYazi, T.genis(T.dp(this, 8)))
+                    kap.addView(T.yazi(this, "Çocuğun cihazında Aile Çocuk Kontrol'ü açın, 'Aileye Bağlan'a basın ve bu kodu girin.\n\nKod 15 dakika geçerlidir.", 15f, T.SOLUK))
+                    AlertDialog.Builder(this).setTitle("Eşleştirme Kodu").setView(kap).setPositiveButton("Tamam", null).show()
+                }
+                .addOnFailureListener { uyari("Hata: " + it.message) }
+        }, { uyari(it) })
+    }
+
+    private fun esEkle() {
+        val i = Intent(Intent.ACTION_SEND)
+        i.type = "text/plain"
+        i.putExtra(
+            Intent.EXTRA_TEXT,
+            "Aile Kontrol Ebeveyn uygulamasını aç, 'Eşimin Ailesine Katıl'a bas ve bu kodu yapıştır: " + Yardim.aileId(this)
+        )
+        startActivity(Intent.createChooser(i, "Aile kodunu eşinize gönderin"))
+    }
+
+    private fun uyari(m: String) = android.widget.Toast.makeText(this, m, android.widget.Toast.LENGTH_LONG).show()
 }

@@ -1,4 +1,4 @@
-// surum: 0.5.0 - M-ONUR Aile Kontrol Ebeveyn - ana ekran (modern, bildirim)
+// surum: 0.6.0 - M-ONUR Aile Kontrol Ebeveyn - ana ekran (modern, bildirim)
 package com.monur.aileebeveyn
 
 import android.Manifest
@@ -42,7 +42,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        sayfa = T.sayfa(this, "Aile Kontrol", "Ebeveyn paneli · v" + BuildConfig.VERSION_CODE)
+        sayfa = T.sayfa(this, "Aile Kontrol Ebeveyn", "Panel · v" + BuildConfig.VERSION_CODE)
         setContentView(sayfa.kok)
         sayfa.sag.text = "\u2699"
         sayfa.sag.visibility = View.VISIBLE
@@ -146,12 +146,6 @@ class MainActivity : AppCompatActivity() {
     // ---------------- Ana ekran ----------------
 
     private fun anaEkran() {
-        val satir = LinearLayout(this)
-        satir.orientation = LinearLayout.HORIZONTAL
-        satir.addView(T.buton(this, "+ Cihaz Ekle") { kodOlustur() }, T.agirlik(0, T.dp(this, 6)))
-        satir.addView(T.ikinci(this, "Eşimi Ekle") { esimiEkle() }, T.agirlik(T.dp(this, 6), 0))
-        sayfa.icerik.addView(satir, T.genis(T.dp(this, 20)))
-
         val b = T.yazi(this, "Cihazlar yükleniyor...", 15f, T.SOLUK, true)
         b.setPadding(T.dp(this, 4), 0, 0, T.dp(this, 10))
         sayfa.icerik.addView(b)
@@ -159,8 +153,11 @@ class MainActivity : AppCompatActivity() {
 
         val l = LinearLayout(this)
         l.orientation = LinearLayout.VERTICAL
-        sayfa.icerik.addView(l, T.genis())
+        sayfa.icerik.addView(l, T.genis(T.dp(this, 16)))
         liste = l
+
+        sayfa.icerik.addView(T.yazi(this, "Cihaz veya eş eklemek için sağ üstteki ⚙ ayarlar simgesine dokunun.", 13f, T.SOLUK), T.genis(T.dp(this, 12)))
+        sayfa.icerik.addView(T.buton(this, "Uygulamadan Çık", T.KIRMIZI_ACIK, T.KIRMIZI) { finishAffinity() }, T.genis())
 
         Bulut.girisYap(this, {
             dinleyici = Bulut.db().collection("aileler").document(Yardim.aileId(this))
@@ -178,7 +175,7 @@ class MainActivity : AppCompatActivity() {
         }, { bilgi?.text = it })
     }
 
-    private fun esimiEkle() {
+    fun esimiEkle() {
         val i = Intent(Intent.ACTION_SEND)
         i.type = "text/plain"
         i.putExtra(
@@ -202,8 +199,9 @@ class MainActivity : AppCompatActivity() {
                     "3. 'Aileye Baglan'a basip kodu girin.",
                 15f, T.SOLUK
             )
-            a.setPadding(0, T.dp(this, 8), 0, 0)
+            a.setPadding(0, T.dp(this, 8), 0, T.dp(this, 12))
             k.addView(a)
+            k.addView(T.buton(this, "+ Çocuk Cihazı Ekle") { kodOlustur() }, T.genis())
             l.addView(k, T.genis())
             return
         }
@@ -284,7 +282,7 @@ class MainActivity : AppCompatActivity() {
         return k
     }
 
-    private fun kodOlustur() {
+    fun kodOlustur() {
         val kod = (100000..999999).random().toString()
         Bulut.girisYap(this, {
             Bulut.db().collection("eslesme").document(kod)
