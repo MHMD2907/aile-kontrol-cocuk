@@ -1,4 +1,4 @@
-// surum: 0.11.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
+// surum: 0.12.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
 package com.monur.aileebeveyn
 
 import android.annotation.SuppressLint
@@ -44,6 +44,7 @@ class CihazActivity : AppCompatActivity() {
     private lateinit var durumYazi: TextView
     private lateinit var kilitBtn: TextView
     private lateinit var avatarYazi: TextView
+    private lateinit var avatarResim: android.widget.ImageView
     private lateinit var haftaOzetYazi: TextView
     private lateinit var oyunYazi: TextView
     private lateinit var sosyalYazi: TextView
@@ -141,7 +142,6 @@ class CihazActivity : AppCompatActivity() {
             ic.addView(kurallarKarti(), T.genis(bosluk))
             ic.addView(uygulamalarKarti(), T.genis(bosluk))
 
-            ic.addView(T.ikinci(this, "Korumayı Kaldır (silmek için)") { korumayiKaldir() }, T.genis(T.dp(this, 8)))
             val cikar = T.buton(this, "Bu Cihazı Aileden Çıkar", T.KIRMIZI_ACIK, T.KIRMIZI) { cihaziCikar() }
             ic.addView(cikar, T.genis())
         } catch (e: Exception) {
@@ -182,8 +182,16 @@ class CihazActivity : AppCompatActivity() {
     // ================= Kartlar =================
 
     private fun ozetKarti(): View {
-        val k = T.kart(this, T.ANA_ACIK)
+        val k = T.kart(this, T.BASLIK_ACIK)
         k.gravity = Gravity.CENTER_HORIZONTAL
+
+        avatarResim = android.widget.ImageView(this)
+        avatarResim.visibility = View.GONE
+        avatarResim.isClickable = true
+        avatarResim.setOnClickListener { avatarSec() }
+        val arlp = LinearLayout.LayoutParams(T.dp(this, 76), T.dp(this, 76))
+        arlp.bottomMargin = T.dp(this, 6)
+        k.addView(avatarResim, arlp)
 
         avatarYazi = T.yazi(this, "\uD83D\uDC66", 40f, T.YAZI)
         avatarYazi.gravity = Gravity.CENTER
@@ -220,11 +228,94 @@ class CihazActivity : AppCompatActivity() {
     }
 
     private fun avatarSec() {
+        AlertDialog.Builder(this)
+            .setTitle("Fotoğraf / Avatar")
+            .setItems(arrayOf("Galeriden fotoğraf seç", "Emoji seç", "Kaldır")) { _, i ->
+                when (i) {
+                    0 -> fotoSec()
+                    1 -> emojiSec()
+                    else -> kaydet(hashMapOf("ayarlar.foto" to FieldValue.delete(), "ayarlar.avatar" to FieldValue.delete()), "Avatar kaldırıldı")
+                }
+            }
+            .show()
+    }
+
+    private fun emojiSec() {
         val emojiler = arrayOf("\uD83D\uDC66", "\uD83D\uDC67", "\uD83E\uDDD2", "\uD83D\uDC68\u200D\uD83C\uDF93", "\uD83D\uDC69\u200D\uD83C\uDF93", "\uD83D\uDC76", "\uD83D\uDE0A", "\uD83D\uDE0E", "\uD83D\uDC31", "\uD83D\uDC36", "\uD83E\uDD84", "\u26BD", "\uD83C\uDFAE", "\uD83C\uDF1F", "\uD83D\uDE80", "\uD83C\uDF88")
         AlertDialog.Builder(this)
-            .setTitle("Avatar seç")
-            .setItems(emojiler) { _, i -> kaydet(hashMapOf("ayarlar.avatar" to emojiler[i]), "Avatar değiştirildi") }
+            .setTitle("Emoji seç")
+            .setItems(emojiler) { _, i -> kaydet(hashMapOf("ayarlar.foto" to FieldValue.delete(), "ayarlar.avatar" to emojiler[i]), "Avatar değiştirildi") }
             .show()
+    }
+
+    private fun fotoSec() {
+        try {
+            val i = Intent(Intent.ACTION_OPEN_DOCUMENT)
+            i.addCategory(Intent.CATEGORY_OPENABLE)
+            i.type = "image/*"
+            startActivityForResult(i, 11)
+        } catch (e: Exception) {
+            mesaj("Galeri açılamadı")
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 11 && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            fotoIsle(uri)
+        }
+    }
+
+    private fun fotoIsle(uri: android.net.Uri) {
+        try {
+            val giris = contentResolver.openInputStream(uri) ?: return
+            var bm = android.graphics.BitmapFactory.decodeStream(giris)
+            giris.close()
+            if (bm == null) {
+                mesaj("Fotoğraf okunamadı")
+                return
+            }
+            val en = 220
+            val oran = Math.min(en.toFloat() / bm.width, en.toFloat() / bm.height)
+            if (oran < 1f) {
+                bm = android.graphics.Bitmap.createScaledBitmap(bm, (bm.width * oran).toInt(), (bm.height * oran).toInt(), true)
+            }
+            var kalite = 70
+            var b64: String
+            while (true) {
+                val cikti = java.io.ByteArrayOutputStream()
+                bm.compress(android.graphics.Bitmap.CompressFormat.JPEG, kalite, cikti)
+                val bayt = cikti.toByteArray()
+                b64 = android.util.Base64.encodeToString(bayt, android.util.Base64.NO_WRAP)
+                if (b64.length < 700000 || kalite <= 30) break
+                kalite -= 15
+            }
+            kaydet(hashMapOf("ayarlar.foto" to b64, "ayarlar.avatar" to FieldValue.delete()), "Fotoğraf kaydedildi")
+        } catch (e: Exception) {
+            mesaj("Fotoğraf işlenemedi: " + e.message)
+        }
+    }
+
+    private fun fotoDecode(b64: String): android.graphics.Bitmap? = try {
+        val bayt = android.util.Base64.decode(b64, android.util.Base64.NO_WRAP)
+        android.graphics.BitmapFactory.decodeByteArray(bayt, 0, bayt.size)
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun yuvarlakBitmap(kaynak: android.graphics.Bitmap): android.graphics.Bitmap {
+        val boy = Math.min(kaynak.width, kaynak.height)
+        val x = (kaynak.width - boy) / 2
+        val y = (kaynak.height - boy) / 2
+        val kare = android.graphics.Bitmap.createBitmap(kaynak, x, y, boy, boy)
+        val cikti = android.graphics.Bitmap.createBitmap(boy, boy, android.graphics.Bitmap.Config.ARGB_8888)
+        val tuval = android.graphics.Canvas(cikti)
+        val boya = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        boya.shader = android.graphics.BitmapShader(kare, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP)
+        tuval.drawCircle(boy / 2f, boy / 2f, boy / 2f, boya)
+        return cikti
     }
 
     private fun odulVer() {
@@ -654,8 +745,18 @@ class CihazActivity : AppCompatActivity() {
         sayfa.altBaslik.text = d.getString("model") ?: ""
 
         // Ozet
+        val foto = Yardim.ayarlar(d)["foto"] as? String
         val av = Yardim.ayarlar(d)["avatar"] as? String
-        avatarYazi.text = if (av.isNullOrEmpty()) "\uD83D\uDC66" else av
+        val bm = if (!foto.isNullOrEmpty()) fotoDecode(foto) else null
+        if (bm != null) {
+            avatarResim.setImageBitmap(yuvarlakBitmap(bm))
+            avatarResim.visibility = View.VISIBLE
+            avatarYazi.visibility = View.GONE
+        } else {
+            avatarResim.visibility = View.GONE
+            avatarYazi.visibility = View.VISIBLE
+            avatarYazi.text = if (av.isNullOrEmpty()) "\uD83D\uDC66" else av
+        }
         val hd = Yardim.halkaDegerleri(d)
         halka.ayarla(hd.oran, hd.renk, hd.ust, hd.alt)
         val limit = Yardim.limit(d)

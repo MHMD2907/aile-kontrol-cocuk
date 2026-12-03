@@ -43,7 +43,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        sayfa = T.sayfa(this, "Aile Çocuk Kontrol", "", T.ANA, android.graphics.Color.parseColor("#FB923C"))
+        sayfa = T.sayfa(this, "Aile Çocuk Kontrol", "")
         sayfa.sag.text = "⚙"
         sayfa.sag.visibility = View.VISIBLE
         sayfa.sag.setOnClickListener { ebeveynAyarlari() }
@@ -181,7 +181,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun anaGorunum() {
         sayfa.altBaslik.text = Ayarlar.cihazAdi(this) + " · v" + BuildConfig.VERSION_CODE
-        val k = T.kart(this, T.ANA_ACIK)
+        val k = T.kart(this, T.BASLIK_ACIK)
         k.gravity = Gravity.CENTER_HORIZONTAL
 
         val bugun = bugunDk()

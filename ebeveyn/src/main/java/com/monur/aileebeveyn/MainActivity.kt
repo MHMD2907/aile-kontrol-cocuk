@@ -229,8 +229,22 @@ class MainActivity : AppCompatActivity() {
         val isimSatir = LinearLayout(this)
         isimSatir.orientation = LinearLayout.HORIZONTAL
         isimSatir.gravity = android.view.Gravity.CENTER_VERTICAL
-        val av = (d.get("ayarlar") as? Map<*, *>)?.get("avatar") as? String
-        if (!av.isNullOrEmpty()) {
+        val ayar = d.get("ayarlar") as? Map<*, *>
+        val foto = ayar?.get("foto") as? String
+        val av = ayar?.get("avatar") as? String
+        if (!foto.isNullOrEmpty()) {
+            val bm = try {
+                val b = android.util.Base64.decode(foto, android.util.Base64.NO_WRAP)
+                android.graphics.BitmapFactory.decodeByteArray(b, 0, b.size)
+            } catch (e: Exception) { null }
+            if (bm != null) {
+                val iv = android.widget.ImageView(this)
+                iv.setImageBitmap(yuvarlak(bm))
+                val lp = LinearLayout.LayoutParams(T.dp(this, 34), T.dp(this, 34))
+                lp.rightMargin = T.dp(this, 8)
+                isimSatir.addView(iv, lp)
+            }
+        } else if (!av.isNullOrEmpty()) {
             val aTv = T.yazi(this, av, 20f, T.YAZI)
             aTv.setPadding(0, 0, T.dp(this, 6), 0)
             isimSatir.addView(aTv)
@@ -316,6 +330,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     private var popupAcik = false
+
+    private fun yuvarlak(kaynak: android.graphics.Bitmap): android.graphics.Bitmap {
+        val boy = Math.min(kaynak.width, kaynak.height)
+        val kare = android.graphics.Bitmap.createBitmap(kaynak, (kaynak.width - boy) / 2, (kaynak.height - boy) / 2, boy, boy)
+        val cikti = android.graphics.Bitmap.createBitmap(boy, boy, android.graphics.Bitmap.Config.ARGB_8888)
+        val tuval = android.graphics.Canvas(cikti)
+        val boya = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        boya.shader = android.graphics.BitmapShader(kare, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP)
+        tuval.drawCircle(boy / 2f, boy / 2f, boy / 2f, boya)
+        return cikti
+    }
 
     private fun yeniUygulamaPopup(cihazlar: List<DocumentSnapshot>) {
         if (!Yardim.yeniPopup(this) || popupAcik) return

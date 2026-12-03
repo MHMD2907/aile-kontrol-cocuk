@@ -25,6 +25,9 @@ object T {
     val ANA = Color.parseColor("#F97316")
     val ANA_KOYU = Color.parseColor("#C2410C")
     val ANA_ACIK = Color.parseColor("#FFF3E6")
+    val BASLIK = Color.parseColor("#0E7490")
+    val BASLIK2 = Color.parseColor("#0891B2")
+    val BASLIK_ACIK = Color.parseColor("#ECFEFF")
     val ARKA = Color.parseColor("#F4F6FB")
     val YAZI = Color.parseColor("#1F2937")
     val SOLUK = Color.parseColor("#6B7280")
@@ -99,7 +102,7 @@ object T {
     fun ikinci(c: Context, metin: String, tik: () -> Unit): TextView = buton(c, metin, ANA_ACIK, ANA, tik)
 
     fun bolumBaslik(c: Context, metin: String): TextView {
-        val tv = yazi(c, metin, 17f, ANA_KOYU, true)
+        val tv = yazi(c, metin, 17f, BASLIK, true)
         tv.setPadding(0, 0, 0, dp(c, 10))
         return tv
     }
@@ -113,7 +116,7 @@ object T {
         return tv
     }
 
-    fun sayfa(a: Activity, baslik: String, alt: String, bas: Int = ANA_KOYU, bit: Int = ANA): Sayfa {
+    fun sayfa(a: Activity, baslik: String, alt: String, bas: Int = BASLIK, bit: Int = BASLIK2): Sayfa {
         val kok = LinearLayout(a)
         kok.orientation = LinearLayout.VERTICAL
         kok.setBackgroundColor(bas)
@@ -125,24 +128,16 @@ object T {
         ust.background = gr
         ust.setPadding(dp(a, 16), dp(a, 14), dp(a, 16), dp(a, 18))
 
-        val logoKap = LinearLayout(a)
-        val logoBg = GradientDrawable()
-        logoBg.shape = GradientDrawable.OVAL
-        logoBg.setColor(Color.WHITE)
-        logoKap.background = logoBg
-        val lp2 = dp(a, 3)
-        logoKap.setPadding(lp2, lp2, lp2, lp2)
         val logo = android.widget.ImageView(a)
-        logo.setImageResource(R.mipmap.ic_launcher_round)
-        logoKap.addView(logo, LinearLayout.LayoutParams(dp(a, 40), dp(a, 40)))
-        val logoLp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        logo.setImageResource(R.mipmap.ic_launcher)
+        val logoLp = LinearLayout.LayoutParams(dp(a, 48), dp(a, 48))
         logoLp.rightMargin = dp(a, 12)
-        ust.addView(logoKap, logoLp)
+        ust.addView(logo, logoLp)
 
         val metinler = LinearLayout(a)
         metinler.orientation = LinearLayout.VERTICAL
         val b = yazi(a, baslik, 22f, Color.WHITE, true)
-        val s = yazi(a, alt, 14f, Color.parseColor("#C7D2FE"))
+        val s = yazi(a, alt, 14f, Color.parseColor("#CFFAFE"))
         metinler.addView(b)
         metinler.addView(s)
         ust.addView(metinler, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))

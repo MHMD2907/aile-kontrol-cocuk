@@ -48,6 +48,13 @@ class AyarlarEbeveyn : AppCompatActivity() {
         )
         kok.addView(k, T.genis(T.dp(this, 14)))
 
+        // --- Gelismis ---
+        val g = T.kart(this)
+        g.addView(T.bolumBaslik(this, "Gelişmiş"))
+        g.addView(T.yazi(this, "Bir cihazdaki silme korumasını kaldırıp o cihazda uygulamayı silmek için.", 13f, T.SOLUK), T.genis(T.dp(this, 8)))
+        g.addView(T.ikinci(this, "Cihaz korumasını kaldır") { korumaKaldirSec() }, T.genis())
+        kok.addView(g, T.genis(T.dp(this, 14)))
+
         // --- Hakkinda ---
         val b = T.kart(this)
         b.addView(T.bolumBaslik(this, "Hakkında"))
@@ -72,6 +79,36 @@ class AyarlarEbeveyn : AppCompatActivity() {
                     kap.addView(kodYazi, T.genis(T.dp(this, 8)))
                     kap.addView(T.yazi(this, "Çocuğun cihazında Aile Çocuk Kontrol'ü açın, 'Aileye Bağlan'a basın ve bu kodu girin.\n\nKod 15 dakika geçerlidir.", 15f, T.SOLUK))
                     AlertDialog.Builder(this).setTitle("Eşleştirme Kodu").setView(kap).setPositiveButton("Tamam", null).show()
+                }
+                .addOnFailureListener { uyari("Hata: " + it.message) }
+        }, { uyari(it) })
+    }
+
+    private fun korumaKaldirSec() {
+        Bulut.girisYap(this, {
+            Bulut.db().collection("aileler").document(Yardim.aileId(this)).collection("cihazlar").get()
+                .addOnSuccessListener { qs ->
+                    val cihazlar = qs.documents
+                    if (cihazlar.isEmpty()) {
+                        uyari("Kayıtlı cihaz yok")
+                        return@addOnSuccessListener
+                    }
+                    val adlar = cihazlar.map { it.getString("ad") ?: "Cihaz" }.toTypedArray()
+                    AlertDialog.Builder(this)
+                        .setTitle("Hangi cihaz?")
+                        .setItems(adlar) { _, i ->
+                            AlertDialog.Builder(this)
+                                .setTitle("Korumayı kaldır")
+                                .setMessage(adlar[i] + " cihazındaki silme koruması kaldırılacak. Emin misiniz?")
+                                .setPositiveButton("Kaldır") { _, _ ->
+                                    cihazlar[i].reference.update("korumaKaldir", System.currentTimeMillis())
+                                        .addOnSuccessListener { uyari("Komut gönderildi: " + adlar[i]) }
+                                        .addOnFailureListener { uyari("Hata: " + it.message) }
+                                }
+                                .setNegativeButton("Vazgeç", null)
+                                .show()
+                        }
+                        .show()
                 }
                 .addOnFailureListener { uyari("Hata: " + it.message) }
         }, { uyari(it) })
