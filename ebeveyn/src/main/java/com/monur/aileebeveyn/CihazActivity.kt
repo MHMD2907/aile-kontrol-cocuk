@@ -1346,6 +1346,39 @@ class CihazActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun noktaSecildi(lat: Double, lng: Double) {
+        AlertDialog.Builder(this)
+            .setTitle("Seçilen nokta")
+            .setMessage("Bu noktayı güvenli bölge olarak kaydet:")
+            .setItems(arrayOf("Ev olarak kaydet", "Okul olarak kaydet", "Vazgeç")) { _, i ->
+                when (i) {
+                    0 -> bolgeKaydet("Ev", lat, lng)
+                    1 -> bolgeKaydet("Okul", lat, lng)
+                }
+            }
+            .show()
+    }
+
+    private fun bolgeKaydet(bolgeAdi: String, lat: Double, lng: Double) {
+        val d = son ?: return
+        val a = Yardim.ayarlar(d)
+        val eski = (a["bolgeler"] as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()
+        val yeni = ArrayList<HashMap<String, Any>>()
+        for (b in eski) {
+            val bAd = b["ad"] as? String ?: continue
+            if (bAd == bolgeAdi) continue
+            yeni.add(hashMapOf("ad" to bAd, "lat" to ((b["lat"] as? Number)?.toDouble() ?: 0.0),
+                "lng" to ((b["lng"] as? Number)?.toDouble() ?: 0.0), "r" to ((b["r"] as? Number)?.toDouble() ?: 200.0)))
+        }
+        yeni.add(hashMapOf("ad" to bolgeAdi, "lat" to lat, "lng" to lng, "r" to 200.0))
+        AlertDialog.Builder(this)
+            .setTitle(bolgeAdi + " bölgesi")
+            .setMessage("Seçilen nokta (200 m çevresi) '" + bolgeAdi + "' olarak kaydedilsin mi? Çocuk girip çıkınca olaylarda görünür ve bildirim gelir.")
+            .setPositiveButton("Kaydet") { _, _ -> kaydet(hashMapOf("ayarlar.bolgeler" to yeni), bolgeAdi + " kaydedildi") }
+            .setNegativeButton("Vazgeç", null)
+            .show()
+    }
+
     private fun bolgeSil() {
         val d = son ?: return
         val eski = (Yardim.ayarlar(d)["bolgeler"] as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()
