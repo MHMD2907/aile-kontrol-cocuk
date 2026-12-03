@@ -1,4 +1,4 @@
-// surum: 0.8.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
+// surum: 0.9.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
 package com.monur.aileebeveyn
 
 import android.annotation.SuppressLint
@@ -370,6 +370,10 @@ class CihazActivity : AppCompatActivity() {
     private fun haftaKarti(): View {
         val k = T.kart(this)
         k.addView(T.bolumBaslik(this, "Son 7 Gün"))
+        haftaOzetYazi = T.yazi(this, "", 14f, T.ANA, true)
+        haftaOzetYazi.setPadding(0, 0, 0, T.dp(this, 10))
+        k.addView(haftaOzetYazi)
+        k.addView(T.yazi(this, "Bir güne dokununca o günün özetini görürsünüz.", 12f, T.SOLUK), T.genis(T.dp(this, 8)))
         haftaKutu = LinearLayout(this)
         haftaKutu.orientation = LinearLayout.HORIZONTAL
         haftaKutu.gravity = Gravity.BOTTOM
