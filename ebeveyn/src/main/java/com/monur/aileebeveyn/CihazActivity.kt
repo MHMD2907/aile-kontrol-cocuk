@@ -1,4 +1,4 @@
-// surum: 0.10.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
+// surum: 0.11.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
 package com.monur.aileebeveyn
 
 import android.annotation.SuppressLint
@@ -182,7 +182,7 @@ class CihazActivity : AppCompatActivity() {
     // ================= Kartlar =================
 
     private fun ozetKarti(): View {
-        val k = T.kart(this)
+        val k = T.kart(this, T.ANA_ACIK)
         k.gravity = Gravity.CENTER_HORIZONTAL
 
         avatarYazi = T.yazi(this, "\uD83D\uDC66", 40f, T.YAZI)
@@ -565,6 +565,7 @@ class CihazActivity : AppCompatActivity() {
         val plp = T.genis()
         plp.topMargin = T.dp(this, 6)
         kr.addView(pin, plp)
+        k.addView(kr, T.genis())
         return k
     }
 

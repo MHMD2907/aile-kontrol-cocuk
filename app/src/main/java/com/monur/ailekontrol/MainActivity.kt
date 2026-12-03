@@ -181,7 +181,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun anaGorunum() {
         sayfa.altBaslik.text = Ayarlar.cihazAdi(this) + " · v" + BuildConfig.VERSION_CODE
-        val k = T.kart(this)
+        val k = T.kart(this, T.ANA_ACIK)
         k.gravity = Gravity.CENTER_HORIZONTAL
 
         val bugun = bugunDk()

@@ -99,7 +99,7 @@ object T {
     fun ikinci(c: Context, metin: String, tik: () -> Unit): TextView = buton(c, metin, ANA_ACIK, ANA, tik)
 
     fun bolumBaslik(c: Context, metin: String): TextView {
-        val tv = yazi(c, metin, 17f, YAZI, true)
+        val tv = yazi(c, metin, 17f, ANA_KOYU, true)
         tv.setPadding(0, 0, 0, dp(c, 10))
         return tv
     }
@@ -125,11 +125,19 @@ object T {
         ust.background = gr
         ust.setPadding(dp(a, 16), dp(a, 14), dp(a, 16), dp(a, 18))
 
+        val logoKap = LinearLayout(a)
+        val logoBg = GradientDrawable()
+        logoBg.shape = GradientDrawable.OVAL
+        logoBg.setColor(Color.WHITE)
+        logoKap.background = logoBg
+        val lp2 = dp(a, 3)
+        logoKap.setPadding(lp2, lp2, lp2, lp2)
         val logo = android.widget.ImageView(a)
         logo.setImageResource(R.mipmap.ic_launcher_round)
-        val logoLp = LinearLayout.LayoutParams(dp(a, 44), dp(a, 44))
+        logoKap.addView(logo, LinearLayout.LayoutParams(dp(a, 40), dp(a, 40)))
+        val logoLp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         logoLp.rightMargin = dp(a, 12)
-        ust.addView(logo, logoLp)
+        ust.addView(logoKap, logoLp)
 
         val metinler = LinearLayout(a)
         metinler.orientation = LinearLayout.VERTICAL
