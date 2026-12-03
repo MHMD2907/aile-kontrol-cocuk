@@ -76,6 +76,14 @@ class AyarlarActivity : AppCompatActivity() {
         altKaydet.setOnClickListener { kaydet() }
         kok.addView(altKaydet)
 
+        val kapat = Button(this)
+        kapat.text = "Uygulamadan Cik"
+        kapat.setOnClickListener {
+            Toast.makeText(this, "Koruma arka planda calismaya devam eder", Toast.LENGTH_SHORT).show()
+            finishAffinity()
+        }
+        kok.addView(kapat)
+
         setContentView(sayfa.kok)
     }
 

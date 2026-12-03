@@ -140,6 +140,20 @@ object Ayarlar {
     fun filtre(c: Context): Boolean = sp(c).getBoolean("filtre", false)
     fun filtreKaydet(c: Context, b: Boolean) = sp(c).edit().putBoolean("filtre", b).apply()
 
+    // Her zaman acik (acil) uygulamalar
+    fun herZaman(c: Context): Set<String> = sp(c).getStringSet("her_zaman", emptySet()) ?: emptySet()
+    fun herZamanKaydet(c: Context, s: Set<String>) = sp(c).edit().putStringSet("her_zaman", HashSet(s)).apply()
+
+    // Kategori (grup) gunluk limitleri: 0 = limitsiz
+    fun oyunLimit(c: Context): Int = sp(c).getInt("oyun_limit", 0)
+    fun sosyalLimit(c: Context): Int = sp(c).getInt("sosyal_limit", 0)
+    fun kategoriKaydet(c: Context, oyun: Int, sosyal: Int) =
+        sp(c).edit().putInt("oyun_limit", oyun).putInt("sosyal_limit", sosyal).apply()
+
+    // Avatar (emoji)
+    fun avatar(c: Context): String = sp(c).getString("avatar", "") ?: ""
+    fun avatarKaydet(c: Context, a: String) = sp(c).edit().putString("avatar", a).apply()
+
     // Canli takip (ebeveyn haritayi acikken)
     fun canliBitis(c: Context): Long = sp(c).getLong("canli_bitis", 0L)
     fun canliBitisKaydet(c: Context, t: Long) = sp(c).edit().putLong("canli_bitis", t).apply()

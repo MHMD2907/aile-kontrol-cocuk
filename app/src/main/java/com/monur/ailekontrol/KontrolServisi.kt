@@ -1,4 +1,4 @@
-// surum: 0.9.0 - M-ONUR Aile Cocuk Kontrol - arka plan kontrol servisi (okul saati, uygulama limiti, caldir, yeni uygulama)
+// surum: 1.0.0 - M-ONUR Aile Cocuk Kontrol - arka plan kontrol servisi (okul saati, uygulama limiti, caldir, yeni uygulama)
 package com.monur.ailekontrol
 
 import android.app.NotificationChannel
@@ -33,6 +33,8 @@ class KontrolServisi : Service() {
     private var sonYeniKontrol = 0L
     private var sonIzinler: Map<String, Any>? = null
     private var uygOnbellek: Map<String, Long> = emptyMap()
+    private var kategoriOnbellek: Map<String, Long> = emptyMap()
+    private val katMap = HashMap<String, Int>()
     private var caliyor: android.media.Ringtone? = null
 
     // Limit/uyku saatinde bile acik kalacak paketler (telefon, sistem)
@@ -234,6 +236,7 @@ class KontrolServisi : Service() {
         if (pkg == packageName) return
         if (pkg == anaEkranPaketi()) return
         if (herZamanIzinli.contains(pkg)) return
+        if (Ayarlar.herZaman(this).contains(pkg)) return
 
         val sebep = engelSebebi(pkg) ?: return
         val i = Intent(this, EngelActivity::class.java)
@@ -266,6 +269,15 @@ class KontrolServisi : Service() {
                 return Senkron.etiket(this, pkg) + " icin bugunku sure doldu (" + uygLimit + " dk)."
             }
         }
+        bugunToplamDk() // onbellekleri tazele
+        val kat = kategori(pkg)
+        if (kat == "oyun") {
+            val ol = Ayarlar.oyunLimit(this)
+            if (ol > 0 && (kategoriOnbellek["oyun"] ?: 0L) >= ol) return "Bugunku oyun suresi doldu (" + ol + " dk)."
+        } else if (kat == "sosyal") {
+            val sl = Ayarlar.sosyalLimit(this)
+            if (sl > 0 && (kategoriOnbellek["sosyal"] ?: 0L) >= sl) return "Bugunku sosyal medya suresi doldu (" + sl + " dk)."
+        }
         val limit = Ayarlar.etkinLimitDk(this)
         if (limit > 0 && bugunToplamDk() >= limit) {
             return "Bugunku ekran suren doldu (" + limit + " dk)."
@@ -296,6 +308,21 @@ class KontrolServisi : Service() {
         return simdi >= bas && simdi < bit
     }
 
+    private fun kategori(pkg: String): String {
+        val c = katMap.getOrPut(pkg) {
+            try {
+                packageManager.getApplicationInfo(pkg, 0).category
+            } catch (e: Exception) {
+                -1
+            }
+        }
+        return when (c) {
+            android.content.pm.ApplicationInfo.CATEGORY_GAME -> "oyun"
+            android.content.pm.ApplicationInfo.CATEGORY_SOCIAL -> "sosyal"
+            else -> ""
+        }
+    }
+
     private fun bugunToplamDk(): Long {
         val simdi = System.currentTimeMillis()
         if (simdi - toplamZaman > 30000) {
@@ -309,14 +336,19 @@ class KontrolServisi : Service() {
             val ana = anaEkranPaketi()
             var toplam = 0L
             val uyg = HashMap<String, Long>()
+            val kat = HashMap<String, Long>()
             for (u in usm.queryAndAggregateUsageStats(cal.timeInMillis, simdi).values) {
                 if (u.packageName != packageName && u.packageName != ana) {
                     toplam += u.totalTimeInForeground
-                    uyg[u.packageName] = u.totalTimeInForeground / 60000
+                    val dk = u.totalTimeInForeground / 60000
+                    uyg[u.packageName] = dk
+                    val g = kategori(u.packageName)
+                    if (g.isNotEmpty()) kat[g] = (kat[g] ?: 0L) + dk
                 }
             }
             toplamOnbellek = toplam / 60000
             uygOnbellek = uyg
+            kategoriOnbellek = kat
         }
         return toplamOnbellek
     }

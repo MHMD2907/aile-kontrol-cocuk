@@ -228,7 +228,17 @@ class MainActivity : AppCompatActivity() {
         sag.orientation = LinearLayout.VERTICAL
         sag.setPadding(T.dp(this, 16), 0, 0, 0)
 
-        sag.addView(T.yazi(this, d.getString("ad") ?: "Cihaz", 19f, T.YAZI, true))
+        val isimSatir = LinearLayout(this)
+        isimSatir.orientation = LinearLayout.HORIZONTAL
+        isimSatir.gravity = android.view.Gravity.CENTER_VERTICAL
+        val av = (d.get("ayarlar") as? Map<*, *>)?.get("avatar") as? String
+        if (!av.isNullOrEmpty()) {
+            val aTv = T.yazi(this, av, 20f, T.YAZI)
+            aTv.setPadding(0, 0, T.dp(this, 6), 0)
+            isimSatir.addView(aTv)
+        }
+        isimSatir.addView(T.yazi(this, d.getString("ad") ?: "Cihaz", 19f, T.YAZI, true))
+        sag.addView(isimSatir)
 
         val cevrimici = Yardim.cevrimici(d)
         val durum = T.yazi(

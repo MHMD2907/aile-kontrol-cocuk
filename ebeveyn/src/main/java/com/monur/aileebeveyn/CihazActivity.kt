@@ -1,4 +1,4 @@
-// surum: 0.5.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
+// surum: 0.6.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
 package com.monur.aileebeveyn
 
 import android.annotation.SuppressLint
@@ -43,6 +43,10 @@ class CihazActivity : AppCompatActivity() {
     private lateinit var ozetYazi: TextView
     private lateinit var durumYazi: TextView
     private lateinit var kilitBtn: TextView
+    private lateinit var avatarYazi: TextView
+    private lateinit var haftaOzetYazi: TextView
+    private lateinit var oyunYazi: TextView
+    private lateinit var sosyalYazi: TextView
 
     // istek ve uyari
     private lateinit var istekKart: LinearLayout
@@ -171,6 +175,14 @@ class CihazActivity : AppCompatActivity() {
     private fun ozetKarti(): View {
         val k = T.kart(this)
         k.gravity = Gravity.CENTER_HORIZONTAL
+
+        avatarYazi = T.yazi(this, "\uD83D\uDC66", 40f, T.YAZI)
+        avatarYazi.gravity = Gravity.CENTER
+        avatarYazi.setPadding(0, 0, 0, T.dp(this, 6))
+        avatarYazi.isClickable = true
+        avatarYazi.setOnClickListener { avatarSec() }
+        k.addView(avatarYazi)
+
         halka = Halka(this, 150)
         k.addView(halka)
 
@@ -190,8 +202,50 @@ class CihazActivity : AppCompatActivity() {
         satir.addView(kilitBtn, T.agirlik(0, T.dp(this, 6)))
         satir.addView(T.ikinci(this, "Ek Süre Ver") { ekSureVer() }, T.agirlik(T.dp(this, 6), 0))
         k.addView(satir, T.genis(T.dp(this, 8)))
-        k.addView(T.ikinci(this, "İsim Değiştir") { isimDegistir() }, T.genis())
+        val satir2 = LinearLayout(this)
+        satir2.orientation = LinearLayout.HORIZONTAL
+        satir2.addView(T.ikinci(this, "Ödül Ver") { odulVer() }, T.agirlik(0, T.dp(this, 6)))
+        satir2.addView(T.ikinci(this, "İsim Değiştir") { isimDegistir() }, T.agirlik(T.dp(this, 6), 0))
+        k.addView(satir2, T.genis())
         return k
+    }
+
+    private fun avatarSec() {
+        val emojiler = arrayOf("\uD83D\uDC66", "\uD83D\uDC67", "\uD83E\uDDD2", "\uD83D\uDC68\u200D\uD83C\uDF93", "\uD83D\uDC69\u200D\uD83C\uDF93", "\uD83D\uDC76", "\uD83D\uDE0A", "\uD83D\uDE0E", "\uD83D\uDC31", "\uD83D\uDC36", "\uD83E\uDD84", "\u26BD", "\uD83C\uDFAE", "\uD83C\uDF1F", "\uD83D\uDE80", "\uD83C\uDF88")
+        AlertDialog.Builder(this)
+            .setTitle("Avatar seç")
+            .setItems(emojiler) { _, i -> kaydet(hashMapOf("ayarlar.avatar" to emojiler[i]), "Avatar değiştirildi") }
+            .show()
+    }
+
+    private fun odulVer() {
+        val secenekler = arrayOf("+15 dakika ödül", "+30 dakika ödül", "+1 saat ödül")
+        val dk = intArrayOf(15, 30, 60)
+        AlertDialog.Builder(this)
+            .setTitle("Ödül olarak ek süre")
+            .setItems(secenekler) { _, i ->
+                val d = son ?: return@setItems
+                val alanlar = hashMapOf<String, Any>(
+                    "ayarlar.ekDk" to Yardim.ekDk(d) + dk[i],
+                    "ayarlar.ekGun" to Yardim.bugun(),
+                    "ayarlar.kilitli" to false
+                )
+                ref.update(alanlar)
+                Senkron_olay(d, "Ödül verildi: +" + dk[i] + " dk")
+                mesaj("Ödül verildi: +" + dk[i] + " dk")
+            }
+            .show()
+    }
+
+    // Ebeveyn tarafindan olay gecmisine kayit (cihaz dokumaninda olaylar dizisine ekler)
+    private fun Senkron_olay(d: DocumentSnapshot, metin: String) {
+        val eski = (d.get("olaylar") as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()
+        val yeni = ArrayList<HashMap<String, Any>>()
+        yeni.add(hashMapOf<String, Any>("t" to System.currentTimeMillis(), "m" to metin))
+        for (o in eski.take(29)) {
+            yeni.add(hashMapOf<String, Any>("t" to ((o["t"] as? Number)?.toLong() ?: 0L), "m" to ((o["m"] as? String) ?: "")))
+        }
+        ref.update("olaylar", yeni)
     }
 
     private fun isimDegistir() {
@@ -490,6 +544,21 @@ class CihazActivity : AppCompatActivity() {
         filtreSatir.addView(filtreSw)
         kr.addView(filtreSatir, T.genis(T.dp(this, 18)))
 
+        // Grup (kategori) limitleri
+        kr.addView(T.yazi(this, "Grup limitleri (gunluk)", 15f, T.YAZI, true))
+        oyunYazi = T.yazi(this, "Oyunlar: limitsiz", 14f, T.SOLUK)
+        oyunYazi.setPadding(0, T.dp(this, 6), 0, 0)
+        kr.addView(oyunYazi)
+        kr.addView(cipSatiri(listOf(Pair("Limitsiz", 0), Pair("30 dk", 30), Pair("1 sa", 60), Pair("2 sa", 120))) { dk ->
+            kaydet(hashMapOf("ayarlar.oyunLimit" to dk), "Oyunlar: " + Yardim.limitYaz(dk))
+        }, T.genis(T.dp(this, 10)))
+        sosyalYazi = T.yazi(this, "Sosyal medya: limitsiz", 14f, T.SOLUK)
+        kr.addView(sosyalYazi)
+        kr.addView(cipSatiri(listOf(Pair("Limitsiz", 0), Pair("30 dk", 30), Pair("1 sa", 60), Pair("2 sa", 120))) { dk ->
+            kaydet(hashMapOf("ayarlar.sosyalLimit" to dk), "Sosyal medya: " + Yardim.limitYaz(dk))
+        }, T.genis(T.dp(this, 6)))
+        kr.addView(T.yazi(this, "Not: Gruplar uygulamalarin kendi kategorisine gore otomatik belirlenir; bazi uygulamalar kategorisiz olabilir.", 12f, T.SOLUK), T.genis(T.dp(this, 18)))
+
         // PIN
         kr.addView(T.yazi(this, "Çocuk cihazındaki ebeveyn şifresi", 14f, T.SOLUK))
         val pin = T.ikinci(this, "PIN Değiştir") { pinDegistir() }
@@ -584,6 +653,8 @@ class CihazActivity : AppCompatActivity() {
         sayfa.altBaslik.text = d.getString("model") ?: ""
 
         // Ozet
+        val av = Yardim.ayarlar(d)["avatar"] as? String
+        avatarYazi.text = if (av.isNullOrEmpty()) "\uD83D\uDC66" else av
         val hd = Yardim.halkaDegerleri(d)
         halka.ayarla(hd.oran, hd.renk, hd.ust, hd.alt)
         val limit = Yardim.limit(d)
@@ -667,6 +738,8 @@ class CihazActivity : AppCompatActivity() {
         filtreGuncelleniyor = true
         filtreSw.isChecked = a["filtre"] as? Boolean ?: false
         filtreGuncelleniyor = false
+        oyunYazi.text = "Oyunlar: " + Yardim.limitYaz((a["oyunLimit"] as? Number)?.toInt() ?: 0)
+        sosyalYazi.text = "Sosyal medya: " + Yardim.limitYaz((a["sosyalLimit"] as? Number)?.toInt() ?: 0)
 
         // Bolgeler
         val bolgeler = (a["bolgeler"] as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()
@@ -686,6 +759,7 @@ class CihazActivity : AppCompatActivity() {
 
         // Gecmis ve olaylar
         haftaCiz(d.get("gunluk") as? Map<*, *>)
+        haftaOzetHesapla(d.get("gunluk") as? Map<*, *>, d.get("gunlukDetay") as? Map<*, *>)
         olaylariCiz(d.get("olaylar") as? List<*>)
 
         // Uygulamalar
@@ -734,6 +808,38 @@ class CihazActivity : AppCompatActivity() {
             sutun.setOnClickListener { gunOzet(anahtar, tarihAd, dk) }
             haftaKutu.addView(sutun, slp)
         }
+    }
+
+    private fun haftaOzetHesapla(gunluk: Map<*, *>?, detay: Map<*, *>?) {
+        val bicim = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
+        val gunAdi = java.text.SimpleDateFormat("EEEE", java.util.Locale("tr"))
+        val cal = java.util.Calendar.getInstance()
+        cal.add(java.util.Calendar.DAY_OF_YEAR, -6)
+        var toplam = 0L
+        var enCokGun = ""
+        var enCokGunDk = -1L
+        val uygToplam = HashMap<String, Long>()
+        for (i in 0 until 7) {
+            val anahtar = bicim.format(cal.time)
+            val dk = (gunluk?.get(anahtar) as? Number)?.toLong() ?: 0L
+            toplam += dk
+            if (dk > enCokGunDk) { enCokGunDk = dk; enCokGun = gunAdi.format(cal.time) }
+            val gunDetay = (detay?.get(anahtar) as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()
+            for (m in gunDetay) {
+                val ad = (m["ad"] as? String) ?: continue
+                uygToplam[ad] = (uygToplam[ad] ?: 0L) + ((m["dk"] as? Number)?.toLong() ?: 0L)
+            }
+        }
+        if (toplam <= 0L) {
+            haftaOzetYazi.text = "Bu hafta icin henuz yeterli veri yok."
+            return
+        }
+        val enCokUyg = uygToplam.maxByOrNull { it.value }
+        val gunlukOrt = toplam / 7
+        var metin = "Bu hafta toplam " + Yardim.sure(toplam) + " (gunde ort. " + Yardim.sure(gunlukOrt) + ")."
+        if (enCokGunDk > 0) metin += "\nEn yogun gun: " + enCokGun + " (" + Yardim.sure(enCokGunDk) + ")."
+        if (enCokUyg != null) metin += "\nEn cok: " + enCokUyg.key + " (" + Yardim.sure(enCokUyg.value) + ")."
+        haftaOzetYazi.text = metin
     }
 
     private fun gunOzet(anahtar: String, tarihAd: String, toplamDk: Long) {
@@ -904,14 +1010,19 @@ class CihazActivity : AppCompatActivity() {
         val limitler = a["uygLimit"] as? Map<*, *> ?: emptyMap<String, Any>()
         val lim = (limitler[p] as? Number)?.toInt() ?: 0
         val okulda = ((a["okulIzinli"] as? List<*>)?.contains(p)) ?: false
+        val herZaman = ((a["herZaman"] as? List<*>)?.contains(p)) ?: false
         val secenekler = arrayOf(
             "Gunluk sure siniri: " + (if (lim > 0) Yardim.sure(lim.toLong()) else "yok") + "  (degistir)",
-            if (okulda) "Okul saatinde KAPAT" else "Okul saatinde ACIK olsun"
+            if (okulda) "Okul saatinde KAPAT" else "Okul saatinde ACIK olsun",
+            if (herZaman) "Her zaman acik ozelligini KALDIR" else "Her zaman acik (acil - limit/kilit etkilemez)"
         )
         AlertDialog.Builder(this)
             .setTitle(adi)
             .setItems(secenekler) { _, i ->
-                if (i == 0) {
+                if (i == 2) {
+                    val deger = if (herZaman) FieldValue.arrayRemove(p) else FieldValue.arrayUnion(p)
+                    kaydet(hashMapOf("ayarlar.herZaman" to deger), adi + (if (herZaman) " artik normal kurallara tabi" else " her zaman acik"))
+                } else if (i == 0) {
                     val sureler = arrayOf("Sinir yok", "15 dk", "30 dk", "45 dk", "1 saat", "1,5 saat", "2 saat")
                     val dk = intArrayOf(0, 15, 30, 45, 60, 90, 120)
                     AlertDialog.Builder(this)

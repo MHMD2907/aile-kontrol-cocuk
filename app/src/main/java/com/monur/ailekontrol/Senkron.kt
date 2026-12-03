@@ -109,6 +109,13 @@ object Senkron {
         }
         (ham["yeniOnay"] as? Boolean)?.let { Ayarlar.yeniOnayKaydet(c, it) }
         (ham["filtre"] as? Boolean)?.let { Ayarlar.filtreKaydet(c, it) }
+        (ham["herZaman"] as? List<*>)?.let { l -> Ayarlar.herZamanKaydet(c, l.filterIsInstance<String>().toSet()) }
+        (ham["avatar"] as? String)?.let { Ayarlar.avatarKaydet(c, it) }
+        run {
+            val oyun = (ham["oyunLimit"] as? Number)?.toInt()
+            val sosyal = (ham["sosyalLimit"] as? Number)?.toInt()
+            if (oyun != null || sosyal != null) Ayarlar.kategoriKaydet(c, oyun ?: Ayarlar.oyunLimit(c), sosyal ?: Ayarlar.sosyalLimit(c))
+        }
         (ham["bolgeler"] as? List<*>)?.let { l ->
             val j = JSONArray()
             for (b in l) {
