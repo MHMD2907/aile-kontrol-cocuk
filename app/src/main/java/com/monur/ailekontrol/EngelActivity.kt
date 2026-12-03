@@ -1,4 +1,4 @@
-// surum: 0.8.0 - M-ONUR Aile Cocuk Kontrol - engel ekrani (modern, ek sure iste)
+// surum: 0.9.0 - M-ONUR Aile Cocuk Kontrol - engel ekrani (modern, ek sure iste)
 package com.monur.ailekontrol
 
 import android.content.Intent
@@ -34,7 +34,7 @@ class EngelActivity : AppCompatActivity() {
         ikon.gravity = Gravity.CENTER
         kok.addView(ikon, T.genis(T.dp(this, 12)))
 
-        val baslik = T.yazi(this, "Mola zamani", 26f, Color.WHITE, true)
+        val baslik = T.yazi(this, "Mola zamanı", 26f, Color.WHITE, true)
         baslik.gravity = Gravity.CENTER
         kok.addView(baslik, T.genis(T.dp(this, 10)))
 
@@ -42,9 +42,9 @@ class EngelActivity : AppCompatActivity() {
         mesaj.gravity = Gravity.CENTER
         kok.addView(mesaj, T.genis(T.dp(this, 36)))
 
-        kok.addView(T.buton(this, "Ana Ekrana Don", Color.WHITE, T.ANA_KOYU) { eveDon() }, T.genis(T.dp(this, 12)))
+        kok.addView(T.buton(this, "Ana Ekrana Dön", Color.WHITE, T.ANA_KOYU) { eveDon() }, T.genis(T.dp(this, 12)))
 
-        istekBtn = T.buton(this, "Ek Sure Iste", T.ANA) { ekSureIste(this) { durumYaz() } }
+        istekBtn = T.buton(this, "Ek Süre İste", T.ANA) { ekSureIste(this) { durumYaz() } }
         kok.addView(istekBtn, T.genis(T.dp(this, 12)))
 
         istekDurum = T.yazi(this, "", 14f, Color.parseColor("#FDE68A"), true)
@@ -91,7 +91,7 @@ class EngelActivity : AppCompatActivity() {
     }
 
     private fun sebepYaz() {
-        val sebep = intent.getStringExtra("sebep") ?: "Bu uygulama su an kullanilamaz."
+        val sebep = intent.getStringExtra("sebep") ?: "Bu uygulama şu an kullanılamaz."
         mesaj.text = sebep
         // Ayarlar korumasinda ek sure istemek anlamsiz
         istekBtn.visibility = if (sebep.startsWith("Ayarlar") || !Ayarlar.bagli(this)) View.GONE else View.VISIBLE
@@ -100,7 +100,7 @@ class EngelActivity : AppCompatActivity() {
     private fun durumYaz() {
         val t = Ayarlar.istekZamani(this)
         istekDurum.text = if (t > 0 && System.currentTimeMillis() - t < 60 * 60000L)
-            "Istegin ebeveynine iletildi, cevap bekleniyor."
+            "İsteğin ebeveynine iletildi, cevap bekleniyor."
         else
             ""
     }

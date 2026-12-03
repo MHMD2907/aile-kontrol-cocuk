@@ -1,4 +1,4 @@
-// surum: 0.3.0 - M-ONUR Aile Kontrol Ebeveyn - ortak yardimcilar
+// surum: 0.4.0 - M-ONUR Aile Kontrol Ebeveyn - ortak yardimcilar
 package com.monur.aileebeveyn
 
 import android.content.Context
@@ -13,6 +13,10 @@ object Yardim {
 
     fun aileId(c: Context): String = sp(c).getString("aile_id", "") ?: ""
     fun aileIdKaydet(c: Context, id: String) = sp(c).edit().putString("aile_id", id).apply()
+
+    // Yeni uygulama acilir onay penceresi (varsayilan acik)
+    fun yeniPopup(c: Context): Boolean = sp(c).getBoolean("yeni_popup", true)
+    fun yeniPopupKaydet(c: Context, b: Boolean) = sp(c).edit().putBoolean("yeni_popup", b).apply()
 
     fun bugun(): Int = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date()).toInt()
 

@@ -1,4 +1,4 @@
-// surum: 0.3.0 - M-ONUR Aile Kontrol Ebeveyn - ana ekran (modern, bildirim)
+// surum: 0.4.0 - M-ONUR Aile Kontrol Ebeveyn - ana ekran (modern, bildirim)
 package com.monur.aileebeveyn
 
 import android.Manifest
@@ -19,6 +19,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.ListenerRegistration
 import org.json.JSONObject
 import java.net.URL
@@ -43,6 +44,9 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         sayfa = T.sayfa(this, "Aile Kontrol", "Ebeveyn paneli")
         setContentView(sayfa.kok)
+        sayfa.sag.text = "\u2699"
+        sayfa.sag.visibility = View.VISIBLE
+        sayfa.sag.setOnClickListener { startActivity(Intent(this, AyarlarEbeveyn::class.java)) }
         ekraniKur()
         guncellemeKontrol()
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -80,7 +84,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun kurulumEkrani() {
         val k = T.kart(this)
-        k.addView(T.yazi(this, "Hos geldiniz", 22f, T.YAZI, true))
+        k.addView(T.yazi(this, "Hoş geldiniz", 22f, T.YAZI, true))
         val a = T.yazi(
             this,
             "Ilk kez kuruyorsaniz 'Yeni Aile Olustur'a basin.\n\n" +
@@ -89,8 +93,8 @@ class MainActivity : AppCompatActivity() {
         )
         a.setPadding(0, T.dp(this, 8), 0, T.dp(this, 20))
         k.addView(a)
-        k.addView(T.buton(this, "Yeni Aile Olustur") { yeniAile() }, T.genis(T.dp(this, 10)))
-        k.addView(T.ikinci(this, "Esimin Ailesine Katil") { aileyeKatil() }, T.genis())
+        k.addView(T.buton(this, "Yeni Aile Oluştur") { yeniAile() }, T.genis(T.dp(this, 10)))
+        k.addView(T.ikinci(this, "Eşimin Ailesine Katıl") { aileyeKatil() }, T.genis())
         sayfa.icerik.addView(k, T.genis())
     }
 
@@ -135,7 +139,7 @@ class MainActivity : AppCompatActivity() {
                         .addOnFailureListener { mesaj("Hata: " + it.message) }
                 }, { mesaj(it) })
             }
-            .setNegativeButton("Iptal", null)
+            .setNegativeButton("İptal", null)
             .show()
     }
 
@@ -145,10 +149,10 @@ class MainActivity : AppCompatActivity() {
         val satir = LinearLayout(this)
         satir.orientation = LinearLayout.HORIZONTAL
         satir.addView(T.buton(this, "+ Cihaz Ekle") { kodOlustur() }, T.agirlik(0, T.dp(this, 6)))
-        satir.addView(T.ikinci(this, "Esimi Ekle") { esimiEkle() }, T.agirlik(T.dp(this, 6), 0))
+        satir.addView(T.ikinci(this, "Eşimi Ekle") { esimiEkle() }, T.agirlik(T.dp(this, 6), 0))
         sayfa.icerik.addView(satir, T.genis(T.dp(this, 20)))
 
-        val b = T.yazi(this, "Cihazlar yukleniyor...", 15f, T.SOLUK, true)
+        val b = T.yazi(this, "Cihazlar yükleniyor...", 15f, T.SOLUK, true)
         b.setPadding(T.dp(this, 4), 0, 0, T.dp(this, 10))
         sayfa.icerik.addView(b)
         bilgi = b
@@ -168,6 +172,7 @@ class MainActivity : AppCompatActivity() {
                         sonCihazlar = qs.documents
                         listeyiCiz(sonCihazlar)
                         for (d in qs.documents) Bildirimci.cihazKontrol(this, d)
+                        yeniUygulamaPopup(qs.documents)
                     }
                 }
         }, { bilgi?.text = it })
@@ -189,7 +194,7 @@ class MainActivity : AppCompatActivity() {
         if (cihazlar.isEmpty()) {
             bilgi?.text = "CIHAZLAR"
             val k = T.kart(this)
-            k.addView(T.yazi(this, "Henuz cihaz yok", 18f, T.YAZI, true))
+            k.addView(T.yazi(this, "Henüz cihaz yok", 18f, T.YAZI, true))
             val a = T.yazi(
                 this,
                 "1. '+ Cihaz Ekle'ye basin, 6 haneli kod cikar.\n" +
@@ -302,6 +307,38 @@ class MainActivity : AppCompatActivity() {
         Toast.makeText(this, m, Toast.LENGTH_LONG).show()
     }
 
+    private var popupAcik = false
+
+    private fun yeniUygulamaPopup(cihazlar: List<DocumentSnapshot>) {
+        if (!Yardim.yeniPopup(this) || popupAcik) return
+        for (d in cihazlar) {
+            val yeniler = (d.get("yeniler") as? List<*>)?.filterIsInstance<String>() ?: continue
+            if (yeniler.isEmpty()) continue
+            val p = yeniler.first()
+            val uyg = (d.get("uygulamalar") as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()
+            val adi = uyg.firstOrNull { it["p"] == p }?.get("ad") as? String ?: p
+            val cihazAd = d.getString("ad") ?: "Cihaz"
+            val ref = Bulut.db().collection("aileler").document(Yardim.aileId(this))
+                .collection("cihazlar").document(d.id)
+            popupAcik = true
+            AlertDialog.Builder(this)
+                .setTitle("Yeni uygulama")
+                .setMessage(cihazAd + " yeni bir uygulama yukledi:\n\n" + adi + "\n\nNe yapmak istersiniz?")
+                .setCancelable(false)
+                .setPositiveButton("Aç") { _, _ ->
+                    ref.update("ayarlar.engelli", FieldValue.arrayRemove(p), "yeniler", FieldValue.arrayRemove(p))
+                    popupAcik = false
+                }
+                .setNegativeButton("Engelli kalsın") { _, _ ->
+                    ref.update("ayarlar.engelli", FieldValue.arrayUnion(p), "yeniler", FieldValue.arrayRemove(p))
+                    popupAcik = false
+                }
+                .setNeutralButton("Sonra") { _, _ -> popupAcik = false }
+                .show()
+            return
+        }
+    }
+
     private fun guncellemeKontrol() {
         thread {
             try {
@@ -312,9 +349,9 @@ class MainActivity : AppCompatActivity() {
                 if (sonKod > BuildConfig.VERSION_CODE) {
                     runOnUiThread {
                         AlertDialog.Builder(this)
-                            .setTitle("Yeni surum var")
-                            .setMessage("Ebeveyn uygulamasinin guncel surumu mevcut. Indirip kurmak ister misiniz?")
-                            .setPositiveButton("Guncelle") { _, _ ->
+                            .setTitle("Yeni sürüm var")
+                            .setMessage("Ebeveyn uygulamasının güncel sürümü mevcut. İndirip kurmak ister misiniz?")
+                            .setPositiveButton("Güncelle") { _, _ ->
                                 val url = "https://github.com/MHMD2907/aile-kontrol-cocuk/releases/latest/download/ebeveyn-debug.apk"
                                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                             }

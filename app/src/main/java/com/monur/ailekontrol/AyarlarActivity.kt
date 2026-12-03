@@ -67,7 +67,7 @@ class AyarlarActivity : AppCompatActivity() {
         }
 
         val pinDegis = Button(this)
-        pinDegis.text = "PIN Degistir"
+        pinDegis.text = "PIN Değiştir"
         pinDegis.setOnClickListener { pinBelirle(this) { Senkron.ayarlariYukle(this) } }
         kok.addView(pinDegis)
 

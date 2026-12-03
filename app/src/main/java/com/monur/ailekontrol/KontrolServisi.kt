@@ -174,7 +174,7 @@ class KontrolServisi : Service() {
         val onceki = sonIzinler
         sonIzinler = simdi
         if (onceki == null) return
-        val adlar = mapOf("kullanim" to "Kullanim erisimi", "ustte" to "Ustte gosterme", "konum" to "Konum izni", "koruma" to "Silme korumasi")
+        val adlar = mapOf("kullanim" to "Kullanım erişimi", "ustte" to "Üstte gösterme", "konum" to "Konum izni", "koruma" to "Silme koruması")
         for ((k, ad) in adlar) {
             if (onceki[k] == true && simdi[k] == false) Senkron.olayEkle(this, ad + " kapatildi!")
         }

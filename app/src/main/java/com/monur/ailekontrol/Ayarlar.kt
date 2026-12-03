@@ -158,7 +158,7 @@ fun pinSor(a: AppCompatActivity, basarili: () -> Unit) {
                 Toast.makeText(a, "PIN hatali", Toast.LENGTH_SHORT).show()
             }
         }
-        .setNegativeButton("Iptal", null)
+        .setNegativeButton("İptal", null)
         .show()
 }
 
@@ -178,6 +178,6 @@ fun pinBelirle(a: AppCompatActivity, bitti: () -> Unit) {
                 Toast.makeText(a, "En az 4 rakam girin", Toast.LENGTH_SHORT).show()
             }
         }
-        .setNegativeButton("Iptal", null)
+        .setNegativeButton("İptal", null)
         .show()
 }

@@ -73,7 +73,7 @@ class MainActivity : AppCompatActivity() {
     private fun sihirbaz() {
         sayfa.altBaslik.text = "Kurulum"
         val giris = T.kart(this)
-        giris.addView(T.yazi(this, "Kurulumu tamamlayalim", 20f, T.YAZI, true))
+        giris.addView(T.yazi(this, "Kurulumu tamamlayalım", 20f, T.YAZI, true))
         val a = T.yazi(this, "Bu adimlari ebeveyninle birlikte sirayla yap. Hepsi bitince bu ekran sadelesecek.", 14f, T.SOLUK)
         a.setPadding(0, T.dp(this, 6), 0, 0)
         giris.addView(a)
@@ -81,16 +81,16 @@ class MainActivity : AppCompatActivity() {
 
         val bagli = Ayarlar.bagli(this)
         val adimlar = listOf(
-            Adim("Aileye baglan", "Ebeveyn uygulamasindaki '+ Cihaz Ekle' kodunu gir.", bagli, "Baglan") { aileyeBaglan() },
-            Adim("Kullanim erisimi", "Sure takibi icin. Listede 'Aile Cocuk Kontrol'u bulup ac.", Izinler.kullanim(this), "Izin ver") {
+            Adim("Aileye bağlan", "Ebeveyn uygulamasindaki '+ Cihaz Ekle' kodunu gir.", bagli, "Bağlan") { aileyeBaglan() },
+            Adim("Kullanım erişimi", "Sure takibi icin. Listede 'Aile Cocuk Kontrol'u bulup ac.", Izinler.kullanim(this), "İzin ver") {
                 startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
             },
-            Adim("Ustte gosterme", "Engel ekraninin acilabilmesi icin.", Izinler.ustte(this), "Izin ver") {
+            Adim("Üstte gösterme", "Engel ekraninin acilabilmesi icin.", Izinler.ustte(this), "İzin ver") {
                 startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + packageName)))
             },
             Adim("Konum (her zaman)", "Ebeveynin konumu gorebilmesi icin. 'Her zaman izin ver'i sec.",
-                Izinler.konum(this) && Izinler.arkaPlanKonum(this), "Izin ver") { konumIzniIste() },
-            Adim("Silme korumasi", "Uygulamanin ebeveyn izni olmadan silinmesini engeller.", Izinler.koruma(this), "Etkinlestir") {
+                Izinler.konum(this) && Izinler.arkaPlanKonum(this), "İzin ver") { konumIzniIste() },
+            Adim("Silme koruması", "Uygulamanin ebeveyn izni olmadan silinmesini engeller.", Izinler.koruma(this), "Etkinleştir") {
                 yoneticiIste()
             }
         )
@@ -166,14 +166,14 @@ class MainActivity : AppCompatActivity() {
         k.addView(ozet, T.genis())
 
         val satirlar = mutableListOf<String>()
-        satirlar.add(if (limit > 0) (if (Ayarlar.haftaSonu()) "Hafta sonu suresi: " else "Gunluk sure: ") + sure(limit.toLong()) + (if (Ayarlar.ekDk(this) > 0) " (ek sure dahil)" else "") else "Gunluk sure siniri yok")
+        satirlar.add(if (limit > 0) (if (Ayarlar.haftaSonu()) "Hafta sonu suresi: " else "Gunluk sure: ") + sure(limit.toLong()) + (if (Ayarlar.ekDk(this) > 0) " (ek sure dahil)" else "") else "Günlük süre sınırı yok")
         val bas = Ayarlar.yatisBas(this)
         val bit = Ayarlar.yatisBit(this)
         if (bas >= 0 && bit >= 0 && bas != bit) satirlar.add("Uyku saati: " + dkYaz(bas) + " - " + dkYaz(bit))
         val okBas = Ayarlar.okulBas(this)
         val okBit = Ayarlar.okulBit(this)
         if (okBas >= 0 && okBit > okBas) satirlar.add("Okul saati (hafta ici): " + dkYaz(okBas) + " - " + dkYaz(okBit))
-        if (Ayarlar.kilitli(this)) satirlar.add("Cihaz su an ebeveynin tarafindan kilitli")
+        if (Ayarlar.kilitli(this)) satirlar.add("Cihaz şu an ebeveynin tarafından kilitli")
         val detay = T.yazi(this, satirlar.joinToString("\n"), 14f, T.SOLUK)
         detay.gravity = Gravity.CENTER
         detay.setPadding(0, 0, 0, T.dp(this, 16))
@@ -182,27 +182,27 @@ class MainActivity : AppCompatActivity() {
         val bekliyor = Ayarlar.istekZamani(this) > 0 &&
             System.currentTimeMillis() - Ayarlar.istekZamani(this) < 60 * 60000L
         if (bekliyor) {
-            val b = T.yazi(this, "Ek sure istegin ebeveynine iletildi. Cevap bekleniyor.", 14f, T.TURUNCU_KOYU, true)
+            val b = T.yazi(this, "Ek süre isteğin ebeveynine iletildi. Cevap bekleniyor.", 14f, T.TURUNCU_KOYU, true)
             b.gravity = Gravity.CENTER
             b.background = T.sekil(T.TURUNCU_ACIK, T.dp(this, 14).toFloat())
             val p = T.dp(this, 14)
             b.setPadding(p, p, p, p)
             k.addView(b, T.genis())
         } else {
-            k.addView(T.buton(this, "Ek Sure Iste") { ekSureIste(this) { ciz() } }, T.genis())
+            k.addView(T.buton(this, "Ek Süre İste") { ekSureIste(this) { ciz() } }, T.genis())
         }
         sayfa.icerik.addView(k, T.genis(T.dp(this, 14)))
 
         if (!Izinler.arkaPlanKonum(this)) {
             val u = T.kart(this, T.TURUNCU_ACIK)
-            u.addView(T.yazi(this, "Konum izni 'her zaman' degil", 15f, T.TURUNCU_KOYU, true))
+            u.addView(T.yazi(this, "Konum izni 'her zaman' değil", 15f, T.TURUNCU_KOYU, true))
             val lp = T.genis()
             lp.topMargin = T.dp(this, 10)
-            u.addView(T.buton(this, "Duzelt", T.TURUNCU) { konumIzniIste() }, lp)
+            u.addView(T.buton(this, "Düzelt", T.TURUNCU) { konumIzniIste() }, lp)
             sayfa.icerik.addView(u, T.genis(T.dp(this, 14)))
         }
 
-        val alt = T.yazi(this, "Bu cihaz ailen tarafindan korunuyor. Kurallari ebeveynin belirler.", 13f, T.SOLUK)
+        val alt = T.yazi(this, "Bu cihaz ailen tarafından korunuyor. Kuralları ebeveynin belirler.", 13f, T.SOLUK)
         alt.gravity = Gravity.CENTER
         alt.setPadding(T.dp(this, 16), T.dp(this, 4), T.dp(this, 16), 0)
         sayfa.icerik.addView(alt, T.genis())
@@ -225,7 +225,7 @@ class MainActivity : AppCompatActivity() {
             .setTitle("Aileye Baglan")
             .setMessage("Ebeveyn uygulamasinda '+ Cihaz Ekle'ye basin ve cikan kodu girin.")
             .setView(alan)
-            .setPositiveButton("Baglan") { _, _ ->
+            .setPositiveButton("Bağlan") { _, _ ->
                 val kod = kodAlan.text.toString().replace(" ", "").trim()
                 val ad = adAlan.text.toString().trim().ifEmpty { Build.MODEL }
                 if (kod.length != 6) {
@@ -244,7 +244,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
-            .setNegativeButton("Iptal", null)
+            .setNegativeButton("İptal", null)
             .show()
     }
 
@@ -360,9 +360,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun guncellemeSor() {
         AlertDialog.Builder(this)
-            .setTitle("Yeni surum var")
-            .setMessage("Guncel surum mevcut. Indirip kurmak ister misiniz?")
-            .setPositiveButton("Guncelle") { _, _ ->
+            .setTitle("Yeni sürüm var")
+            .setMessage("Güncel sürüm mevcut. İndirip kurmak ister misiniz?")
+            .setPositiveButton("Güncelle") { _, _ ->
                 val url = "https://github.com/MHMD2907/aile-kontrol-cocuk/releases/latest/download/app-debug.apk"
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
             }
@@ -395,6 +395,6 @@ fun ekSureIste(a: AppCompatActivity, sonra: () -> Unit = {}) {
                 }
             }
         }
-        .setNegativeButton("Vazgec", null)
+        .setNegativeButton("Vazgeç", null)
         .show()
 }

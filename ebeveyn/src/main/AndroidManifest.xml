@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- surum: 0.3.0 - M-ONUR Aile Kontrol (ebeveyn) - acik tema, bildirim -->
+<!-- surum: 0.4.0 - M-ONUR Aile Kontrol (ebeveyn) - acik tema, bildirim -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
@@ -23,6 +23,10 @@
 
         <activity
             android:name=".CihazActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".AyarlarEbeveyn"
             android:exported="false" />
 
     </application>
