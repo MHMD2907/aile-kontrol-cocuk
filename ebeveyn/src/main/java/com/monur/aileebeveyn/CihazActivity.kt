@@ -420,7 +420,7 @@ class CihazActivity : AppCompatActivity() {
             harita.addJavascriptInterface(object {
                 @android.webkit.JavascriptInterface
                 fun secilen(lat: Double, lng: Double) {
-                    runOnUiThread { noktaSecildi(lat, lng) }
+                    runOnUiThread { this@CihazActivity.noktaSecildi(lat, lng) }
                 }
             }, "Kopru")
             harita.loadDataWithBaseURL("https://aile.local/", HARITA_HTML, "text/html", "utf-8", null)
