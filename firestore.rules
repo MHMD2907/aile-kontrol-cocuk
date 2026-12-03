@@ -1,0 +1,38 @@
+// surum: 0.2.0 - M-ONUR Aile Kontrol - siki Firestore kurallari
+// Firebase konsolu > Firestore > Kurallar sekmesine yapistirilir.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Aile belgesi: sadece olusturulabilir ve kimligi bilen okuyabilir. Listeleme, degistirme, silme yok.
+    match /aileler/{aileId} {
+      allow get: if request.auth != null;
+      allow create: if request.auth != null && request.resource.data.keys().hasOnly(['olusturma']);
+      allow list, update, delete: if false;
+
+      // Cihazlar: sadece gercekten var olan bir ailenin altinda
+      match /cihazlar/{cihazId} {
+        allow read, create, update: if request.auth != null
+          && exists(/databases/$(database)/documents/aileler/$(aileId));
+        allow delete: if request.auth != null;
+      }
+    }
+
+    // Eslestirme kodlari: 15 dakikadan eskiyse okunamaz, listelenemez, degistirilemez
+    match /eslesme/{kod} {
+      allow get: if request.auth != null
+        && (resource == null || resource.data.olusturma > request.time.toMillis() - 900000);
+      allow create: if request.auth != null
+        && kod.size() == 6
+        && request.resource.data.keys().hasOnly(['aileId', 'olusturma'])
+        && exists(/databases/$(database)/documents/aileler/$(request.resource.data.aileId));
+      allow delete: if request.auth != null;
+      allow list, update: if false;
+    }
+
+    // Diger her sey kapali
+    match /{yol=**} {
+      allow read, write: if false;
+    }
+  }
+}

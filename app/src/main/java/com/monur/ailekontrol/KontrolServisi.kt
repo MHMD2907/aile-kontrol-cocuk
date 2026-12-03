@@ -1,4 +1,4 @@
-// surum: 0.7.0 - M-ONUR Aile Cocuk Kontrol - arka plan kontrol servisi (bulut baglantili)
+// surum: 0.9.0 - M-ONUR Aile Cocuk Kontrol - arka plan kontrol servisi (okul saati, uygulama limiti, caldir, yeni uygulama)
 package com.monur.ailekontrol
 
 import android.app.NotificationChannel
@@ -29,6 +29,11 @@ class KontrolServisi : Service() {
     private var sonDurum = 0L
     private var sonKonum = 0L
     private var sonUygulamaListesi = 0L
+    private var sonCanli = 0L
+    private var sonYeniKontrol = 0L
+    private var sonIzinler: Map<String, Any>? = null
+    private var uygOnbellek: Map<String, Long> = emptyMap()
+    private var caliyor: android.media.Ringtone? = null
 
     // Limit/uyku saatinde bile acik kalacak paketler (telefon, sistem)
     private val herZamanIzinli = setOf(
@@ -119,6 +124,12 @@ class KontrolServisi : Service() {
                             Ayarlar.sonKonumIstegiKaydet(this, istek)
                             Senkron.konumGonder(this)
                         }
+                        canliKontrol()
+                        val caldir = d.getLong("caldir") ?: 0L
+                        if (caldir > Ayarlar.sonCaldir(this)) {
+                            Ayarlar.sonCaldirKaydet(this, caldir)
+                            if (System.currentTimeMillis() - caldir < 3 * 60000L) telefonuCaldir()
+                        }
                     }
                 }
                 dinleyiciKuruluyor = false
@@ -128,9 +139,15 @@ class KontrolServisi : Service() {
             return
         }
         val simdi = System.currentTimeMillis()
+        canliKontrol()
         if (simdi - sonDurum > 60000) {
             sonDurum = simdi
             Senkron.durumGonder(this)
+            izinDegisimKontrol()
+        }
+        if (simdi - sonYeniKontrol > 5 * 60000L) {
+            sonYeniKontrol = simdi
+            Senkron.yeniUygulamaKontrol(this)
         }
         if (simdi - sonKonum > 15 * 60000) {
             sonKonum = simdi
@@ -139,6 +156,50 @@ class KontrolServisi : Service() {
         if (simdi - sonUygulamaListesi > 6 * 3600000L) {
             sonUygulamaListesi = simdi
             Senkron.uygulamaListesiGonder(this)
+        }
+    }
+
+    // Ebeveyn haritayi acik tuttugu surece 10 sn'de bir konum
+    private fun canliKontrol() {
+        val simdi = System.currentTimeMillis()
+        if (Ayarlar.canliBitis(this) > simdi && simdi - sonCanli >= 10000) {
+            sonCanli = simdi
+            Senkron.konumGonder(this)
+        }
+    }
+
+    // Bir izin kapanirsa olay gecmisine yaz (ebeveyne bildirim gider)
+    private fun izinDegisimKontrol() {
+        val simdi = Izinler.ozet(this)
+        val onceki = sonIzinler
+        sonIzinler = simdi
+        if (onceki == null) return
+        val adlar = mapOf("kullanim" to "Kullanim erisimi", "ustte" to "Ustte gosterme", "konum" to "Konum izni", "koruma" to "Silme korumasi")
+        for ((k, ad) in adlar) {
+            if (onceki[k] == true && simdi[k] == false) Senkron.olayEkle(this, ad + " kapatildi!")
+        }
+    }
+
+    // Ebeveyn "Telefonu Caldir" dedi: sessizde olsa bile 30 sn alarm cal
+    private fun telefonuCaldir() {
+        try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+            am.setStreamVolume(android.media.AudioManager.STREAM_ALARM, am.getStreamMaxVolume(android.media.AudioManager.STREAM_ALARM), 0)
+            val uri = android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_ALARM)
+                ?: android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_RINGTONE)
+            val r = android.media.RingtoneManager.getRingtone(this, uri) ?: return
+            r.audioAttributes = android.media.AudioAttributes.Builder()
+                .setUsage(android.media.AudioAttributes.USAGE_ALARM)
+                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            caliyor?.stop()
+            caliyor = r
+            r.play()
+            handler.postDelayed({
+                r.stop()
+                if (caliyor === r) caliyor = null
+            }, 30000)
+        } catch (e: Exception) {
         }
     }
 
@@ -195,9 +256,19 @@ class KontrolServisi : Service() {
         if (yatisSaatiMi()) {
             return "Uyku saati. Cihaz su an kullanima kapali."
         }
-        val limit = Ayarlar.gunlukLimitDk(this)
+        if (okulSaatiMi() && !Ayarlar.okulIzinli(this).contains(pkg)) {
+            return "Okul saati. Bu uygulama okul saatinde kapali."
+        }
+        val uygLimit = Ayarlar.uygLimit(this)[pkg]
+        if (uygLimit != null && uygLimit > 0) {
+            bugunToplamDk()
+            if ((uygOnbellek[pkg] ?: 0L) >= uygLimit) {
+                return Senkron.etiket(this, pkg) + " icin bugunku sure doldu (" + uygLimit + " dk)."
+            }
+        }
+        val limit = Ayarlar.etkinLimitDk(this)
         if (limit > 0 && bugunToplamDk() >= limit) {
-            return "Bugunku ekran suresi doldu (" + limit + " dk)."
+            return "Bugunku ekran suren doldu (" + limit + " dk)."
         }
         return null
     }
@@ -215,6 +286,16 @@ class KontrolServisi : Service() {
         }
     }
 
+    private fun okulSaatiMi(): Boolean {
+        val bas = Ayarlar.okulBas(this)
+        val bit = Ayarlar.okulBit(this)
+        if (bas < 0 || bit < 0 || bas >= bit) return false
+        if (Ayarlar.haftaSonu()) return false
+        val cal = Calendar.getInstance()
+        val simdi = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+        return simdi >= bas && simdi < bit
+    }
+
     private fun bugunToplamDk(): Long {
         val simdi = System.currentTimeMillis()
         if (simdi - toplamZaman > 30000) {
@@ -227,12 +308,15 @@ class KontrolServisi : Service() {
             val usm = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
             val ana = anaEkranPaketi()
             var toplam = 0L
+            val uyg = HashMap<String, Long>()
             for (u in usm.queryAndAggregateUsageStats(cal.timeInMillis, simdi).values) {
                 if (u.packageName != packageName && u.packageName != ana) {
                     toplam += u.totalTimeInForeground
+                    uyg[u.packageName] = u.totalTimeInForeground / 60000
                 }
             }
             toplamOnbellek = toplam / 60000
+            uygOnbellek = uyg
         }
         return toplamOnbellek
     }

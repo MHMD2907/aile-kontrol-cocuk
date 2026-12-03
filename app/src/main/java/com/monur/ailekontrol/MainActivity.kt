@@ -1,8 +1,7 @@
-// surum: 0.7.0 - M-ONUR Aile Cocuk Kontrol (cocuk) - ana ekran
+// surum: 0.9.0 - M-ONUR Aile Cocuk Kontrol (cocuk) - ana ekran (kurulum sihirbazi + sade gorunum)
 package com.monur.ailekontrol
 
 import android.Manifest
-import android.app.AppOpsManager
 import android.app.admin.DevicePolicyManager
 import android.app.usage.UsageStatsManager
 import android.content.ComponentName
@@ -12,14 +11,14 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Process
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.text.InputType
 import android.view.Gravity
-import android.widget.Button
+import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
@@ -32,127 +31,215 @@ import kotlin.concurrent.thread
 
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var dpm: DevicePolicyManager
-    private lateinit var admin: ComponentName
-    private lateinit var durum: TextView
-    private lateinit var izinDurum: TextView
-    private lateinit var rapor: TextView
-    private lateinit var btnBaglan: Button
+    private lateinit var sayfa: Sayfa
+    private val zamanlayici = Handler(Looper.getMainLooper())
+    private val tazele = object : Runnable {
+        override fun run() {
+            ciz()
+            zamanlayici.postDelayed(this, 30000)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
-        admin = ComponentName(this, AdminReceiver::class.java)
-
-        val kok = LinearLayout(this)
-        kok.orientation = LinearLayout.VERTICAL
-        kok.setPadding(48, 48, 48, 48)
-
-        val baslik = TextView(this)
-        baslik.text = "Aile Cocuk Kontrol"
-        baslik.textSize = 24f
-        baslik.gravity = Gravity.CENTER
-
-        durum = TextView(this)
-        durum.textSize = 16f
-        durum.gravity = Gravity.CENTER
-        durum.setPadding(0, 24, 0, 8)
-
-        izinDurum = TextView(this)
-        izinDurum.textSize = 15f
-        izinDurum.setPadding(0, 8, 0, 16)
-
-        btnBaglan = Button(this)
-        btnBaglan.text = "Aileye Baglan (ebeveyn kodu ile)"
-        btnBaglan.setOnClickListener { aileyeBaglan() }
-
-        val btnKoruma = Button(this)
-        btnKoruma.text = "Korumayi Etkinlestir"
-        btnKoruma.setOnClickListener { yoneticiIste() }
-
-        val btnKullanim = Button(this)
-        btnKullanim.text = "Izin: Kullanim Erisimi"
-        btnKullanim.setOnClickListener { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
-
-        val btnUstte = Button(this)
-        btnUstte.text = "Izin: Diger Uygulamalarin Ustunde Goster"
-        btnUstte.setOnClickListener {
-            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + packageName)))
-        }
-
-        val btnKonum = Button(this)
-        btnKonum.text = "Izin: Konum (her zaman)"
-        btnKonum.setOnClickListener { konumIzniIste() }
-
-        val btnEbeveyn = Button(this)
-        btnEbeveyn.text = "Ebeveyn Ayarlari (PIN)"
-        btnEbeveyn.setOnClickListener { ebeveynAyarlari() }
-
-        val btnRapor = Button(this)
-        btnRapor.text = "Kullanim Raporunu Yenile"
-        btnRapor.setOnClickListener { raporuGoster() }
-
-        rapor = TextView(this)
-        rapor.textSize = 16f
-        rapor.setPadding(0, 24, 0, 0)
-
-        kok.addView(baslik)
-        kok.addView(durum)
-        kok.addView(izinDurum)
-        kok.addView(btnBaglan)
-        kok.addView(btnKoruma)
-        kok.addView(btnKullanim)
-        kok.addView(btnUstte)
-        kok.addView(btnKonum)
-        kok.addView(btnEbeveyn)
-        kok.addView(btnRapor)
-        kok.addView(rapor)
-
-        val kaydirma = ScrollView(this)
-        kaydirma.addView(kok)
-        setContentView(kaydirma)
-
+        sayfa = T.sayfa(this, "Aile Cocuk Kontrol", "")
+        sayfa.sag.text = "⚙"
+        sayfa.sag.visibility = View.VISIBLE
+        sayfa.sag.setOnClickListener { ebeveynAyarlari() }
+        setContentView(sayfa.kok)
         bildirimIzniIste()
         guncellemeKontrol()
     }
 
     override fun onResume() {
         super.onResume()
-        durumuGuncelle()
-        raporuGoster()
         servisiBaslat()
+        zamanlayici.removeCallbacks(tazele)
+        zamanlayici.post(tazele)
     }
+
+    override fun onPause() {
+        zamanlayici.removeCallbacks(tazele)
+        super.onPause()
+    }
+
+    private fun ciz() {
+        sayfa.icerik.removeAllViews()
+        if (Izinler.kurulumTamam(this)) anaGorunum() else sihirbaz()
+    }
+
+    // ================= Kurulum sihirbazi =================
+
+    private fun sihirbaz() {
+        sayfa.altBaslik.text = "Kurulum"
+        val giris = T.kart(this)
+        giris.addView(T.yazi(this, "Kurulumu tamamlayalim", 20f, T.YAZI, true))
+        val a = T.yazi(this, "Bu adimlari ebeveyninle birlikte sirayla yap. Hepsi bitince bu ekran sadelesecek.", 14f, T.SOLUK)
+        a.setPadding(0, T.dp(this, 6), 0, 0)
+        giris.addView(a)
+        sayfa.icerik.addView(giris, T.genis(T.dp(this, 14)))
+
+        val bagli = Ayarlar.bagli(this)
+        val adimlar = listOf(
+            Adim("Aileye baglan", "Ebeveyn uygulamasindaki '+ Cihaz Ekle' kodunu gir.", bagli, "Baglan") { aileyeBaglan() },
+            Adim("Kullanim erisimi", "Sure takibi icin. Listede 'Aile Cocuk Kontrol'u bulup ac.", Izinler.kullanim(this), "Izin ver") {
+                startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+            },
+            Adim("Ustte gosterme", "Engel ekraninin acilabilmesi icin.", Izinler.ustte(this), "Izin ver") {
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + packageName)))
+            },
+            Adim("Konum (her zaman)", "Ebeveynin konumu gorebilmesi icin. 'Her zaman izin ver'i sec.",
+                Izinler.konum(this) && Izinler.arkaPlanKonum(this), "Izin ver") { konumIzniIste() },
+            Adim("Silme korumasi", "Uygulamanin ebeveyn izni olmadan silinmesini engeller.", Izinler.koruma(this), "Etkinlestir") {
+                yoneticiIste()
+            }
+        )
+        var ilkEksik = true
+        for ((i, adim) in adimlar.withIndex()) {
+            sayfa.icerik.addView(adimKarti(i + 1, adim, !adim.tamam && ilkEksik), T.genis(T.dp(this, 10)))
+            if (!adim.tamam) ilkEksik = false
+        }
+    }
+
+    private class Adim(val baslik: String, val aciklama: String, val tamam: Boolean, val buton: String, val eylem: () -> Unit)
+
+    private fun adimKarti(no: Int, adim: Adim, sirada: Boolean): View {
+        val k = T.kart(this)
+        val satir = LinearLayout(this)
+        satir.orientation = LinearLayout.HORIZONTAL
+        satir.gravity = Gravity.CENTER_VERTICAL
+
+        val numara = T.yazi(this, if (adim.tamam) "✓" else no.toString(), 16f, if (adim.tamam || sirada) android.graphics.Color.WHITE else T.SOLUK, true)
+        numara.gravity = Gravity.CENTER
+        val renk = when {
+            adim.tamam -> T.YESIL
+            sirada -> T.ANA
+            else -> T.CIZGI
+        }
+        numara.background = T.sekil(renk, T.dp(this, 18).toFloat())
+        satir.addView(numara, LinearLayout.LayoutParams(T.dp(this, 36), T.dp(this, 36)))
+
+        val metin = LinearLayout(this)
+        metin.orientation = LinearLayout.VERTICAL
+        metin.setPadding(T.dp(this, 14), 0, T.dp(this, 8), 0)
+        metin.addView(T.yazi(this, adim.baslik, 16f, T.YAZI, true))
+        metin.addView(T.yazi(this, adim.aciklama, 13f, T.SOLUK))
+        satir.addView(metin, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        k.addView(satir)
+
+        if (!adim.tamam) {
+            val b = if (sirada) T.buton(this, adim.buton) { adim.eylem() } else T.ikinci(this, adim.buton) { adim.eylem() }
+            val lp = T.genis()
+            lp.topMargin = T.dp(this, 12)
+            k.addView(b, lp)
+        }
+        return k
+    }
+
+    // ================= Sade gorunum =================
+
+    private fun anaGorunum() {
+        sayfa.altBaslik.text = Ayarlar.cihazAdi(this)
+        val k = T.kart(this)
+        k.gravity = Gravity.CENTER_HORIZONTAL
+
+        val bugun = bugunDk()
+        val limit = Ayarlar.etkinLimitDk(this)
+        val halka = Halka(this, 200)
+        if (limit > 0) {
+            val kalan = limit - bugun
+            val oran = bugun.toFloat() / limit.toFloat()
+            val renk = when {
+                oran >= 1f -> T.KIRMIZI
+                oran >= 0.75f -> T.TURUNCU
+                else -> T.YESIL
+            }
+            halka.ayarla(oran, renk, saat(kalan), if (kalan > 0) "kalan sure" else "sure doldu")
+        } else {
+            halka.ayarla(0f, T.ANA, saat(bugun), "bugun")
+        }
+        k.addView(halka)
+
+        val ozet = T.yazi(this, "Bugun " + sure(bugun) + " kullandin", 17f, T.YAZI, true)
+        ozet.gravity = Gravity.CENTER
+        ozet.setPadding(0, T.dp(this, 14), 0, T.dp(this, 2))
+        k.addView(ozet, T.genis())
+
+        val satirlar = mutableListOf<String>()
+        satirlar.add(if (limit > 0) (if (Ayarlar.haftaSonu()) "Hafta sonu suresi: " else "Gunluk sure: ") + sure(limit.toLong()) + (if (Ayarlar.ekDk(this) > 0) " (ek sure dahil)" else "") else "Gunluk sure siniri yok")
+        val bas = Ayarlar.yatisBas(this)
+        val bit = Ayarlar.yatisBit(this)
+        if (bas >= 0 && bit >= 0 && bas != bit) satirlar.add("Uyku saati: " + dkYaz(bas) + " - " + dkYaz(bit))
+        val okBas = Ayarlar.okulBas(this)
+        val okBit = Ayarlar.okulBit(this)
+        if (okBas >= 0 && okBit > okBas) satirlar.add("Okul saati (hafta ici): " + dkYaz(okBas) + " - " + dkYaz(okBit))
+        if (Ayarlar.kilitli(this)) satirlar.add("Cihaz su an ebeveynin tarafindan kilitli")
+        val detay = T.yazi(this, satirlar.joinToString("\n"), 14f, T.SOLUK)
+        detay.gravity = Gravity.CENTER
+        detay.setPadding(0, 0, 0, T.dp(this, 16))
+        k.addView(detay, T.genis())
+
+        val bekliyor = Ayarlar.istekZamani(this) > 0 &&
+            System.currentTimeMillis() - Ayarlar.istekZamani(this) < 60 * 60000L
+        if (bekliyor) {
+            val b = T.yazi(this, "Ek sure istegin ebeveynine iletildi. Cevap bekleniyor.", 14f, T.TURUNCU_KOYU, true)
+            b.gravity = Gravity.CENTER
+            b.background = T.sekil(T.TURUNCU_ACIK, T.dp(this, 14).toFloat())
+            val p = T.dp(this, 14)
+            b.setPadding(p, p, p, p)
+            k.addView(b, T.genis())
+        } else {
+            k.addView(T.buton(this, "Ek Sure Iste") { ekSureIste(this) { ciz() } }, T.genis())
+        }
+        sayfa.icerik.addView(k, T.genis(T.dp(this, 14)))
+
+        if (!Izinler.arkaPlanKonum(this)) {
+            val u = T.kart(this, T.TURUNCU_ACIK)
+            u.addView(T.yazi(this, "Konum izni 'her zaman' degil", 15f, T.TURUNCU_KOYU, true))
+            val lp = T.genis()
+            lp.topMargin = T.dp(this, 10)
+            u.addView(T.buton(this, "Duzelt", T.TURUNCU) { konumIzniIste() }, lp)
+            sayfa.icerik.addView(u, T.genis(T.dp(this, 14)))
+        }
+
+        val alt = T.yazi(this, "Bu cihaz ailen tarafindan korunuyor. Kurallari ebeveynin belirler.", 13f, T.SOLUK)
+        alt.gravity = Gravity.CENTER
+        alt.setPadding(T.dp(this, 16), T.dp(this, 4), T.dp(this, 16), 0)
+        sayfa.icerik.addView(alt, T.genis())
+    }
+
+    // ================= Islemler =================
 
     private fun aileyeBaglan() {
         val alan = LinearLayout(this)
         alan.orientation = LinearLayout.VERTICAL
-        alan.setPadding(48, 16, 48, 0)
+        alan.setPadding(T.dp(this, 20), T.dp(this, 4), T.dp(this, 20), 0)
         val kodAlan = EditText(this)
         kodAlan.hint = "6 haneli kod"
         kodAlan.inputType = InputType.TYPE_CLASS_NUMBER
         val adAlan = EditText(this)
-        adAlan.hint = "Cihaz adi (or. Ahmet'in Tableti)"
+        adAlan.hint = "Cihaz adi (or. Tuba'nin telefonu)"
         alan.addView(kodAlan)
         alan.addView(adAlan)
         AlertDialog.Builder(this)
             .setTitle("Aileye Baglan")
-            .setMessage("Ebeveyn uygulamasinda 'Cocuk Cihazi Ekle'ye basin ve cikan kodu girin.")
+            .setMessage("Ebeveyn uygulamasinda '+ Cihaz Ekle'ye basin ve cikan kodu girin.")
             .setView(alan)
             .setPositiveButton("Baglan") { _, _ ->
-                val kod = kodAlan.text.toString().trim()
+                val kod = kodAlan.text.toString().replace(" ", "").trim()
                 val ad = adAlan.text.toString().trim().ifEmpty { Build.MODEL }
                 if (kod.length != 6) {
-                    Toast.makeText(this, "Kod 6 haneli olmali", Toast.LENGTH_SHORT).show()
+                    mesaj("Kod 6 haneli olmali")
                     return@setPositiveButton
                 }
-                Toast.makeText(this, "Baglaniyor...", Toast.LENGTH_SHORT).show()
-                Senkron.eslestir(this, kod, ad) { basarili, mesaj ->
+                mesaj("Baglaniyor...")
+                Senkron.eslestir(this, kod, ad) { basarili, m ->
                     runOnUiThread {
-                        Toast.makeText(this, mesaj, Toast.LENGTH_LONG).show()
+                        mesaj(m)
                         if (basarili) {
-                            durumuGuncelle()
                             stopService(Intent(this, KontrolServisi::class.java))
                             servisiBaslat()
+                            ciz()
                         }
                     }
                 }
@@ -163,7 +250,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun ebeveynAyarlari() {
         if (Ayarlar.pin(this).isEmpty()) {
-            pinBelirle(this) { startActivity(Intent(this, AyarlarActivity::class.java)) }
+            if (Ayarlar.bagli(this)) {
+                mesaj("Once ebeveyn uygulamasindan bu cihaz icin PIN belirleyin.")
+            } else {
+                pinBelirle(this) { startActivity(Intent(this, AyarlarActivity::class.java)) }
+            }
         } else {
             pinSor(this) { startActivity(Intent(this, AyarlarActivity::class.java)) }
         }
@@ -177,107 +268,79 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun konumVar(): Boolean =
-        ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-
-    private fun arkaPlanKonumVar(): Boolean =
-        Build.VERSION.SDK_INT < 29 ||
-            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
-
     private fun konumIzniIste() {
-        if (!konumVar()) {
+        if (!Izinler.konum(this)) {
             requestPermissions(
                 arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 2
             )
-        } else if (!arkaPlanKonumVar()) {
-            Toast.makeText(this, "Acilan ekranda 'Her zaman izin ver'i secin", Toast.LENGTH_LONG).show()
+        } else if (!Izinler.arkaPlanKonum(this)) {
+            mesaj("Acilan ekranda 'Her zaman izin ver'i secin")
             requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), 3)
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 2 && Izinler.konum(this) && !Izinler.arkaPlanKonum(this)) {
+            konumIzniIste()
         } else {
-            Toast.makeText(this, "Konum izni tamam", Toast.LENGTH_SHORT).show()
+            ciz()
         }
     }
 
     private fun servisiBaslat() {
-        if (kullanimIzniVar() && Settings.canDrawOverlays(this)) {
+        if (Izinler.servisHazir(this)) {
             ContextCompat.startForegroundService(this, Intent(this, KontrolServisi::class.java))
         }
     }
 
     private fun yoneticiIste() {
-        if (!dpm.isAdminActive(admin)) {
-            val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
-            intent.putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin)
-            intent.putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, getString(R.string.admin_aciklama))
-            startActivity(intent)
-        }
-    }
-
-    private fun durumuGuncelle() {
-        durum.text = if (dpm.isAdminActive(admin))
-            "Koruma AKTIF - yalnizca ebeveyn kaldirabilir."
-        else
-            "Koruma PASIF - 'Korumayi Etkinlestir' butonuna basin."
-
-        val bagli = Ayarlar.bagli(this)
-        btnBaglan.isEnabled = !bagli
-        btnBaglan.text = if (bagli) "Aileye bagli: " + Ayarlar.cihazAdi(this) else "Aileye Baglan (ebeveyn kodu ile)"
-
-        val kullanim = if (kullanimIzniVar()) "VAR" else "YOK"
-        val ustte = if (Settings.canDrawOverlays(this)) "VAR" else "YOK"
-        val konum = if (konumVar() && arkaPlanKonumVar()) "VAR" else if (konumVar()) "SADECE ACIKKEN" else "YOK"
-        val pin = if (Ayarlar.pin(this).isEmpty()) "BELIRLENMEDI" else "VAR"
-        val kontrol = if (kullanimIzniVar() && Settings.canDrawOverlays(this)) "CALISIYOR" else "IZIN BEKLIYOR"
-        izinDurum.text = "Aile baglantisi: " + (if (bagli) "BAGLI" else "YOK") +
-            "\nKullanim erisimi: " + kullanim +
-            "\nUstte gosterme: " + ustte +
-            "\nKonum: " + konum +
-            "\nEbeveyn PIN: " + pin +
-            "\nKontrol servisi: " + kontrol
+        val admin = ComponentName(this, AdminReceiver::class.java)
+        val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
+        intent.putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin)
+        intent.putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, getString(R.string.admin_aciklama))
+        startActivity(intent)
     }
 
     @Suppress("DEPRECATION")
-    private fun kullanimIzniVar(): Boolean {
-        val ops = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
-        val mod = ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), packageName)
-        return mod == AppOpsManager.MODE_ALLOWED
-    }
-
-    @Suppress("DEPRECATION")
-    private fun raporuGoster() {
-        if (!kullanimIzniVar()) {
-            rapor.text = "Kullanim raporu icin 'Izin: Kullanim Erisimi' butonuna basip Aile Cocuk Kontrol'e izin verin."
-            return
-        }
+    private fun bugunDk(): Long {
+        if (!Izinler.kullanim(this)) return 0L
         val usm = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val cal = Calendar.getInstance()
         cal.set(Calendar.HOUR_OF_DAY, 0)
         cal.set(Calendar.MINUTE, 0)
         cal.set(Calendar.SECOND, 0)
         cal.set(Calendar.MILLISECOND, 0)
-        val veriler = usm.queryAndAggregateUsageStats(cal.timeInMillis, System.currentTimeMillis())
-        val liste = veriler.values
-            .filter { it.totalTimeInForeground > 60000 }
-            .sortedByDescending { it.totalTimeInForeground }
+        val ana = packageManager.resolveActivity(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0
+        )?.activityInfo?.packageName
         var toplam = 0L
-        val sb = StringBuilder()
-        for (u in liste) {
-            toplam += u.totalTimeInForeground
-            val ad = try {
-                packageManager.getApplicationLabel(packageManager.getApplicationInfo(u.packageName, 0)).toString()
-            } catch (e: Exception) {
-                u.packageName
+        try {
+            for (u in usm.queryAndAggregateUsageStats(cal.timeInMillis, System.currentTimeMillis()).values) {
+                if (u.packageName != packageName && u.packageName != ana) toplam += u.totalTimeInForeground
             }
-            sb.append(ad).append(": ").append(sureYaz(u.totalTimeInForeground)).append("\n")
+        } catch (e: Exception) {
         }
-        val limit = Ayarlar.gunlukLimitDk(this)
-        val limitYazi = if (limit > 0) "\nGUNLUK LIMIT: " + limit + " dk" else "\nGUNLUK LIMIT: yok"
-        val detay = if (sb.isEmpty()) "Henuz kullanim yok." else sb.toString()
-        rapor.text = "BUGUN TOPLAM EKRAN SURESI: " + sureYaz(toplam) + limitYazi + "\n\n" + detay
+        return toplam / 60000
     }
 
-    private fun sureYaz(ms: Long): String {
-        val dk = ms / 60000
-        return if (dk >= 60) (dk / 60).toString() + " sa " + (dk % 60).toString() + " dk" else dk.toString() + " dk"
+    private fun saat(dk: Long): String {
+        val d = if (dk < 0) 0 else dk
+        val m = d % 60
+        return (d / 60).toString() + ":" + (if (m < 10) "0" else "") + m
+    }
+
+    private fun sure(dk: Long): String =
+        if (dk >= 60) (dk / 60).toString() + " sa " + (dk % 60).toString() + " dk" else dk.toString() + " dk"
+
+    private fun dkYaz(m: Int): String {
+        val s = m / 60
+        val d = m % 60
+        return (if (s < 10) "0" else "") + s + ":" + (if (d < 10) "0" else "") + d
+    }
+
+    private fun mesaj(m: String) {
+        Toast.makeText(this, m, Toast.LENGTH_LONG).show()
     }
 
     private fun guncellemeKontrol() {
@@ -306,4 +369,32 @@ class MainActivity : AppCompatActivity() {
             .setNegativeButton("Sonra", null)
             .show()
     }
+}
+
+// Cocugun ek sure istemesi (ana ekran ve engel ekrani ortak)
+fun ekSureIste(a: AppCompatActivity, sonra: () -> Unit = {}) {
+    val engel = Senkron.istekEngeli(a)
+    if (engel != null) {
+        AlertDialog.Builder(a)
+            .setTitle("Ek sure istenemiyor")
+            .setMessage(engel)
+            .setPositiveButton("Tamam", null)
+            .show()
+        return
+    }
+    val kalan = Ayarlar.istekMaks(a) - Ayarlar.istekSayisiBugun(a)
+    val secenekler = arrayOf("15 dakika", "30 dakika", "1 saat")
+    val dakikalar = intArrayOf(15, 30, 60)
+    AlertDialog.Builder(a)
+        .setTitle("Ne kadar ek sure istiyorsun? (bugun " + kalan + " hakkin var)")
+        .setItems(secenekler) { _, i ->
+            Senkron.istekGonder(a, dakikalar[i]) { _, mesaj ->
+                a.runOnUiThread {
+                    Toast.makeText(a, mesaj, Toast.LENGTH_LONG).show()
+                    sonra()
+                }
+            }
+        }
+        .setNegativeButton("Vazgec", null)
+        .show()
 }

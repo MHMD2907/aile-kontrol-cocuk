@@ -1,4 +1,4 @@
-// surum: 0.7.0 - M-ONUR Aile Cocuk Kontrol - ebeveyn ayarlari (bulut senkron)
+// surum: 0.8.0 - M-ONUR Aile Cocuk Kontrol - ebeveyn ayarlari (modern sayfa)
 package com.monur.ailekontrol
 
 import android.content.Intent
@@ -8,7 +8,6 @@ import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -24,9 +23,8 @@ class AyarlarActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val kok = LinearLayout(this)
-        kok.orientation = LinearLayout.VERTICAL
-        kok.setPadding(40, 40, 40, 40)
+        val sayfa = T.sayfa(this, "Ebeveyn Ayarlari", "Bu cihazdaki kurallar")
+        val kok = sayfa.icerik
 
         val ustKaydet = Button(this)
         ustKaydet.text = "Kaydet"
@@ -78,15 +76,14 @@ class AyarlarActivity : AppCompatActivity() {
         altKaydet.setOnClickListener { kaydet() }
         kok.addView(altKaydet)
 
-        val kaydirma = ScrollView(this)
-        kaydirma.addView(kok)
-        setContentView(kaydirma)
+        setContentView(sayfa.kok)
     }
 
     private fun baslik(t: String): TextView {
         val tv = TextView(this)
         tv.text = t
         tv.textSize = 17f
+        tv.setTextColor(T.YAZI)
         tv.setPadding(0, 32, 0, 8)
         return tv
     }

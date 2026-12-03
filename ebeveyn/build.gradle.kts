@@ -1,4 +1,4 @@
-// surum: 0.1.0 - ebeveyn uygulamasi
+// surum: 0.3.0 - ebeveyn uygulamasi (WorkManager bildirim)
 import java.util.Base64
 
 plugins {
@@ -67,4 +67,5 @@ dependencies {
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
     implementation("com.google.firebase:firebase-firestore")
     implementation("com.google.firebase:firebase-auth")
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
 }

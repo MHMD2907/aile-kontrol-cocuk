@@ -1,21 +1,23 @@
-// surum: 0.1.0 - M-ONUR Aile Kontrol Ebeveyn - ana ekran
+// surum: 0.3.0 - M-ONUR Aile Kontrol Ebeveyn - ana ekran (modern, bildirim)
 package com.monur.aileebeveyn
 
+import android.Manifest
 import android.content.Intent
-import android.graphics.Color
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
+import android.content.pm.PackageManager
+import android.os.Build
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
-import android.widget.Button
+import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.ListenerRegistration
 import org.json.JSONObject
@@ -24,21 +26,41 @@ import kotlin.concurrent.thread
 
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var kok: LinearLayout
+    private lateinit var sayfa: Sayfa
     private var liste: LinearLayout? = null
     private var bilgi: TextView? = null
     private var dinleyici: ListenerRegistration? = null
+    private var sonCihazlar: List<DocumentSnapshot> = emptyList()
+    private val zamanlayici = Handler(Looper.getMainLooper())
+    private val tazele = object : Runnable {
+        override fun run() {
+            if (liste != null) listeyiCiz(sonCihazlar)
+            zamanlayici.postDelayed(this, 30000)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        kok = LinearLayout(this)
-        kok.orientation = LinearLayout.VERTICAL
-        kok.setPadding(40, 48, 40, 48)
-        val kaydirma = ScrollView(this)
-        kaydirma.addView(kok)
-        setContentView(kaydirma)
+        sayfa = T.sayfa(this, "Aile Kontrol", "Ebeveyn paneli")
+        setContentView(sayfa.kok)
         ekraniKur()
         guncellemeKontrol()
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+        }
+        Bildirimci.planla(this)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        zamanlayici.postDelayed(tazele, 30000)
+    }
+
+    override fun onPause() {
+        zamanlayici.removeCallbacks(tazele)
+        super.onPause()
     }
 
     override fun onDestroy() {
@@ -49,52 +71,51 @@ class MainActivity : AppCompatActivity() {
     private fun ekraniKur() {
         dinleyici?.remove()
         dinleyici = null
-        kok.removeAllViews()
-        val baslik = TextView(this)
-        baslik.text = "Aile Kontrol - Ebeveyn"
-        baslik.textSize = 24f
-        baslik.gravity = Gravity.CENTER
-        baslik.setPadding(0, 0, 0, 24)
-        kok.addView(baslik)
+        liste = null
+        sayfa.icerik.removeAllViews()
         if (Yardim.aileId(this).isEmpty()) kurulumEkrani() else anaEkran()
     }
 
+    // ---------------- Ilk kurulum ----------------
+
     private fun kurulumEkrani() {
-        val aciklama = TextView(this)
-        aciklama.textSize = 16f
-        aciklama.text = "Hos geldiniz. Ilk kez kullaniyorsaniz 'Yeni Aile Olustur'a basin.\n\n" +
-            "Esiniz zaten aile olusturduysa, ondan 'Aile Kodu'nu isteyip 'Esimin Ailesine Katil'a basin."
-        aciklama.setPadding(0, 0, 0, 24)
-        kok.addView(aciklama)
+        val k = T.kart(this)
+        k.addView(T.yazi(this, "Hos geldiniz", 22f, T.YAZI, true))
+        val a = T.yazi(
+            this,
+            "Ilk kez kuruyorsaniz 'Yeni Aile Olustur'a basin.\n\n" +
+                "Esiniz aileyi zaten olusturduysa ondan aile kodunu isteyin ve 'Esimin Ailesine Katil'a basin.",
+            15f, T.SOLUK
+        )
+        a.setPadding(0, T.dp(this, 8), 0, T.dp(this, 20))
+        k.addView(a)
+        k.addView(T.buton(this, "Yeni Aile Olustur") { yeniAile() }, T.genis(T.dp(this, 10)))
+        k.addView(T.ikinci(this, "Esimin Ailesine Katil") { aileyeKatil() }, T.genis())
+        sayfa.icerik.addView(k, T.genis())
+    }
 
-        val yeni = Button(this)
-        yeni.text = "Yeni Aile Olustur"
-        yeni.setOnClickListener {
-            Bulut.girisYap(this, {
-                val ref = Bulut.db().collection("aileler").document()
-                ref.set(hashMapOf("olusturma" to System.currentTimeMillis()))
-                    .addOnSuccessListener {
-                        Yardim.aileIdKaydet(this, ref.id)
-                        ekraniKur()
-                    }
-                    .addOnFailureListener { mesaj("Hata: " + it.message) }
-            }, { mesaj(it) })
-        }
-        kok.addView(yeni)
-
-        val katil = Button(this)
-        katil.text = "Esimin Ailesine Katil"
-        katil.setOnClickListener { aileyeKatil() }
-        kok.addView(katil)
+    private fun yeniAile() {
+        Bulut.girisYap(this, {
+            val ref = Bulut.db().collection("aileler").document()
+            ref.set(hashMapOf("olusturma" to System.currentTimeMillis()))
+                .addOnSuccessListener {
+                    Yardim.aileIdKaydet(this, ref.id)
+                    ekraniKur()
+                }
+                .addOnFailureListener { mesaj("Hata: " + it.message) }
+        }, { mesaj(it) })
     }
 
     private fun aileyeKatil() {
         val alan = EditText(this)
         alan.hint = "Aile kodu"
+        val kap = LinearLayout(this)
+        kap.setPadding(T.dp(this, 20), 0, T.dp(this, 20), 0)
+        kap.addView(alan, T.genis())
         AlertDialog.Builder(this)
             .setTitle("Aileye Katil")
-            .setMessage("Esinizin ebeveyn uygulamasindaki 'Aile Kodunu Paylas' ile gonderdigi kodu yapistirin.")
-            .setView(alan)
+            .setMessage("Esinizin 'Esimi Ekle' ile gonderdigi kodu yapistirin.")
+            .setView(kap)
             .setPositiveButton("Katil") { _, _ ->
                 val kod = alan.text.toString().trim().substringAfterLast(" ")
                 if (kod.length < 10) {
@@ -118,32 +139,23 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    // ---------------- Ana ekran ----------------
+
     private fun anaEkran() {
-        val ekle = Button(this)
-        ekle.text = "+ Cocuk Cihazi Ekle"
-        ekle.setOnClickListener { kodOlustur() }
-        kok.addView(ekle)
+        val satir = LinearLayout(this)
+        satir.orientation = LinearLayout.HORIZONTAL
+        satir.addView(T.buton(this, "+ Cihaz Ekle") { kodOlustur() }, T.agirlik(0, T.dp(this, 6)))
+        satir.addView(T.ikinci(this, "Esimi Ekle") { esimiEkle() }, T.agirlik(T.dp(this, 6), 0))
+        sayfa.icerik.addView(satir, T.genis(T.dp(this, 20)))
 
-        val paylas = Button(this)
-        paylas.text = "Aile Kodunu Paylas (esiniz icin)"
-        paylas.setOnClickListener {
-            val i = Intent(Intent.ACTION_SEND)
-            i.type = "text/plain"
-            i.putExtra(Intent.EXTRA_TEXT, "Aile Kontrol Ebeveyn uygulamasi aile kodu: " + Yardim.aileId(this))
-            startActivity(Intent.createChooser(i, "Aile kodunu paylas"))
-        }
-        kok.addView(paylas)
-
-        val b = TextView(this)
-        b.textSize = 16f
-        b.setPadding(0, 32, 0, 16)
-        b.text = "Cihazlar yukleniyor..."
-        kok.addView(b)
+        val b = T.yazi(this, "Cihazlar yukleniyor...", 15f, T.SOLUK, true)
+        b.setPadding(T.dp(this, 4), 0, 0, T.dp(this, 10))
+        sayfa.icerik.addView(b)
         bilgi = b
 
         val l = LinearLayout(this)
         l.orientation = LinearLayout.VERTICAL
-        kok.addView(l)
+        sayfa.icerik.addView(l, T.genis())
         liste = l
 
         Bulut.girisYap(this, {
@@ -153,63 +165,108 @@ class MainActivity : AppCompatActivity() {
                     if (e != null) {
                         bilgi?.text = "Baglanti hatasi: " + e.message
                     } else if (qs != null) {
-                        listeyiCiz(qs.documents)
+                        sonCihazlar = qs.documents
+                        listeyiCiz(sonCihazlar)
+                        for (d in qs.documents) Bildirimci.cihazKontrol(this, d)
                     }
                 }
         }, { bilgi?.text = it })
     }
 
+    private fun esimiEkle() {
+        val i = Intent(Intent.ACTION_SEND)
+        i.type = "text/plain"
+        i.putExtra(
+            Intent.EXTRA_TEXT,
+            "Aile Kontrol Ebeveyn uygulamasini ac, 'Esimin Ailesine Katil'a bas ve bu kodu yapistir: " + Yardim.aileId(this)
+        )
+        startActivity(Intent.createChooser(i, "Aile kodunu esinize gonderin"))
+    }
+
     private fun listeyiCiz(cihazlar: List<DocumentSnapshot>) {
         val l = liste ?: return
         l.removeAllViews()
-        bilgi?.text = if (cihazlar.isEmpty())
-            "Henuz cihaz yok. '+ Cocuk Cihazi Ekle'ye basin."
-        else
-            "Cihazlar (" + cihazlar.size + ")"
-
-        for (d in cihazlar.sortedBy { it.getString("ad") ?: "" }) {
-            val kart = LinearLayout(this)
-            kart.orientation = LinearLayout.VERTICAL
-            kart.setPadding(36, 28, 36, 28)
-            val arka = GradientDrawable()
-            arka.cornerRadius = 24f
-            arka.setColor(Color.parseColor("#FFF3E6"))
-            arka.setStroke(3, Color.parseColor("#FF8C42"))
-            kart.background = arka
-
-            val ad = TextView(this)
-            ad.text = d.getString("ad") ?: "Cihaz"
-            ad.textSize = 20f
-            ad.setTypeface(null, Typeface.BOLD)
-            ad.setTextColor(Color.parseColor("#1E3A5F"))
-
-            val ayar = d.get("ayarlar") as? Map<*, *>
-            val limit = (ayar?.get("limitDk") as? Number)?.toInt() ?: 0
-            val kilitli = ayar?.get("kilitli") as? Boolean ?: false
-            val bugun = d.getLong("bugunDk") ?: 0L
-
-            val detay = TextView(this)
-            detay.textSize = 15f
-            detay.setTextColor(Color.parseColor("#333333"))
-            detay.text = "Bugun: " + Yardim.sure(bugun) +
-                (if (limit > 0) " / " + limit + " dk" else "") +
-                "\nSon gorulme: " + Yardim.sureOnce(d.getLong("sonGorulme") ?: 0L) +
-                (if (kilitli) "\nKILITLI" else "")
-
-            kart.addView(ad)
-            kart.addView(detay)
-            kart.setOnClickListener {
-                val i = Intent(this, CihazActivity::class.java)
-                i.putExtra("cihazId", d.id)
-                startActivity(i)
-            }
-            val lp = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
+        if (cihazlar.isEmpty()) {
+            bilgi?.text = "CIHAZLAR"
+            val k = T.kart(this)
+            k.addView(T.yazi(this, "Henuz cihaz yok", 18f, T.YAZI, true))
+            val a = T.yazi(
+                this,
+                "1. '+ Cihaz Ekle'ye basin, 6 haneli kod cikar.\n" +
+                    "2. Cocugun telefonunda Aile Cocuk Kontrol'u acin.\n" +
+                    "3. 'Aileye Baglan'a basip kodu girin.",
+                15f, T.SOLUK
             )
-            lp.bottomMargin = 24
-            l.addView(kart, lp)
+            a.setPadding(0, T.dp(this, 8), 0, 0)
+            k.addView(a)
+            l.addView(k, T.genis())
+            return
         }
+        bilgi?.text = "CIHAZLAR (" + cihazlar.size + ")"
+        for (d in cihazlar.sortedBy { it.getString("ad") ?: "" }) {
+            l.addView(cihazKarti(d), T.genis(T.dp(this, 12)))
+        }
+    }
+
+    private fun cihazKarti(d: DocumentSnapshot): View {
+        val k = T.kart(this)
+        val satir = LinearLayout(this)
+        satir.orientation = LinearLayout.HORIZONTAL
+        satir.gravity = Gravity.CENTER_VERTICAL
+
+        val h = Halka(this, 78)
+        val hd = Yardim.halkaDegerleri(d)
+        h.ayarla(hd.oran, hd.renk, hd.ust, hd.alt)
+        satir.addView(h)
+
+        val sag = LinearLayout(this)
+        sag.orientation = LinearLayout.VERTICAL
+        sag.setPadding(T.dp(this, 16), 0, 0, 0)
+
+        sag.addView(T.yazi(this, d.getString("ad") ?: "Cihaz", 19f, T.YAZI, true))
+
+        val cevrimici = Yardim.cevrimici(d)
+        val durum = T.yazi(
+            this,
+            if (cevrimici) "● Cevrimici" else "● " + Yardim.sureOnce(d.getLong("sonGorulme") ?: 0L) + " goruldu",
+            14f,
+            if (cevrimici) T.YESIL else T.SOLUK
+        )
+        sag.addView(durum)
+
+        val pil = d.getLong("pil")
+        val limit = Yardim.limit(d)
+        val alt = "Bugun " + Yardim.sure(Yardim.bugunDk(d)) +
+            "  ·  " + (if (limit > 0) "Limit " + Yardim.sure(limit.toLong()) else "Limitsiz") +
+            (if (pil != null) "  ·  Pil %" + pil else "")
+        sag.addView(T.yazi(this, alt, 13f, T.SOLUK))
+
+        val rozetler = LinearLayout(this)
+        rozetler.orientation = LinearLayout.HORIZONTAL
+        rozetler.setPadding(0, T.dp(this, 6), 0, 0)
+        fun rozetEkle(r: TextView) {
+            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            lp.rightMargin = T.dp(this, 6)
+            rozetler.addView(r, lp)
+        }
+        if (Yardim.kilitli(d)) rozetEkle(T.rozet(this, "KILITLI", T.KIRMIZI_ACIK, T.KIRMIZI))
+        if (d.get("istek") != null) rozetEkle(T.rozet(this, "Ek sure istiyor", T.TURUNCU_ACIK, T.TURUNCU_KOYU))
+        val eksik = Yardim.eksikIzinler(d)
+        val uzun = System.currentTimeMillis() - (d.getLong("sonGorulme") ?: 0L) > 60 * 60000L
+        if (eksik.isNotEmpty() || uzun) rozetEkle(T.rozet(this, "Dikkat", T.KIRMIZI_ACIK, T.KIRMIZI))
+        if (rozetler.childCount > 0) sag.addView(rozetler)
+
+        satir.addView(sag, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        satir.addView(T.yazi(this, "›", 28f, T.SOLUK))
+        k.addView(satir)
+
+        k.isClickable = true
+        k.setOnClickListener {
+            val i = Intent(this, CihazActivity::class.java)
+            i.putExtra("cihazId", d.id)
+            startActivity(i)
+        }
+        return k
     }
 
     private fun kodOlustur() {
@@ -218,12 +275,22 @@ class MainActivity : AppCompatActivity() {
             Bulut.db().collection("eslesme").document(kod)
                 .set(hashMapOf("aileId" to Yardim.aileId(this), "olusturma" to System.currentTimeMillis()))
                 .addOnSuccessListener {
+                    val kap = LinearLayout(this)
+                    kap.orientation = LinearLayout.VERTICAL
+                    kap.gravity = Gravity.CENTER_HORIZONTAL
+                    kap.setPadding(T.dp(this, 20), T.dp(this, 8), T.dp(this, 20), 0)
+                    val kodYazi = T.yazi(this, kod.substring(0, 3) + " " + kod.substring(3), 40f, T.ANA, true)
+                    kodYazi.gravity = Gravity.CENTER
+                    kap.addView(kodYazi, T.genis(T.dp(this, 8)))
+                    val ac = T.yazi(
+                        this,
+                        "Cocugun cihazinda Aile Cocuk Kontrol'u acin, 'Aileye Baglan'a basin ve bu kodu girin.\n\nKod 15 dakika gecerlidir.",
+                        15f, T.SOLUK
+                    )
+                    kap.addView(ac)
                     AlertDialog.Builder(this)
                         .setTitle("Eslestirme Kodu")
-                        .setMessage(
-                            "Cocugun telefonunda/tabletinde Aile Cocuk Kontrol uygulamasini acin, " +
-                                "'Aileye Baglan'a basin ve bu kodu girin:\n\n" + kod + "\n\n15 dakika gecerlidir."
-                        )
+                        .setView(kap)
                         .setPositiveButton("Tamam", null)
                         .show()
                 }
@@ -260,3 +327,4 @@ class MainActivity : AppCompatActivity() {
         }
     }
 }
+

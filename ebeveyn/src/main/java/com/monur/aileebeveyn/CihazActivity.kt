@@ -1,45 +1,105 @@
-// surum: 0.1.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay ve kurallar
+// surum: 0.3.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
 package com.monur.aileebeveyn
 
+import android.annotation.SuppressLint
+import android.app.TimePickerDialog
 import android.content.Intent
-import android.graphics.Typeface
+import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.text.Editable
 import android.text.InputType
-import android.widget.Button
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.View
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.SwitchCompat
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.ListenerRegistration
 
 class CihazActivity : AppCompatActivity() {
 
     private lateinit var ref: DocumentReference
+    private lateinit var sayfa: Sayfa
     private var dinleyici: ListenerRegistration? = null
-    private var formDolduruldu = false
-    private var kilitli = false
+    private var son: DocumentSnapshot? = null
+    private var ad = "Cihaz"
+
+    // ozet
+    private lateinit var halka: Halka
+    private lateinit var ozetYazi: TextView
+    private lateinit var durumYazi: TextView
+    private lateinit var kilitBtn: TextView
+
+    // istek ve uyari
+    private lateinit var istekKart: LinearLayout
+    private lateinit var istekYazi: TextView
+    private lateinit var uyariKart: LinearLayout
+    private lateinit var uyariYazi: TextView
+
+    // konum
+    private lateinit var harita: WebView
+    private var haritaHazir = false
+    private var bekleyenKonum: String? = null
+    private lateinit var konumYazi: TextView
+    private lateinit var canliBtn: TextView
+    private var canli = false
     private var sonLat = 0.0
     private var sonLng = 0.0
     private var konumVar = false
+    private val zamanlayici = Handler(Looper.getMainLooper())
+    private val canliUzat = object : Runnable {
+        override fun run() {
+            if (canli) {
+                ref.update("canliBitis", System.currentTimeMillis() + 5 * 60000L)
+                zamanlayici.postDelayed(this, 4 * 60000L)
+            }
+        }
+    }
 
-    private lateinit var adText: TextView
-    private lateinit var bilgiText: TextView
-    private lateinit var konumText: TextView
-    private lateinit var kullanimText: TextView
-    private lateinit var kilitBtn: Button
-    private lateinit var limitAlan: EditText
-    private lateinit var basAlan: EditText
-    private lateinit var bitAlan: EditText
-    private lateinit var pinAlan: EditText
+    // kullanim ve kurallar
+    private lateinit var kullanimKutu: LinearLayout
+    private lateinit var limitYazi: TextView
+    private lateinit var uykuBasBtn: TextView
+    private lateinit var uykuBitBtn: TextView
+    private lateinit var uykuDurum: TextView
     private lateinit var uygulamaKutu: LinearLayout
-    private val kutular = mutableListOf<Pair<String, CheckBox>>()
+    private lateinit var aramaAlan: EditText
+    private var uygulamaSayisi = -1
+    private val anahtarlar = mutableListOf<Triple<String, String, SwitchCompat>>()
+    private val altYazilar = HashMap<String, TextView>()
+    private var anahtarGuncelleniyor = false
+
+    // paket 5
+    private lateinit var haftaKutu: LinearLayout
+    private lateinit var olayKutu: LinearLayout
+    private lateinit var bolgeYazi: TextView
+    private lateinit var hsYazi: TextView
+    private lateinit var istekSinirYazi: TextView
+    private lateinit var okulBasBtn: TextView
+    private lateinit var okulBitBtn: TextView
+    private lateinit var okulDurum: TextView
+    private lateinit var yeniOnaySw: SwitchCompat
+    private var yeniOnayGuncelleniyor = false
+    private lateinit var kisitliBtn: TextView
+    private lateinit var kisitliKutu: LinearLayout
+    private lateinit var tumBtn: TextView
+    private lateinit var tumKutu: LinearLayout
+    private var kisitliSayi = 0
+    private var sonEngelli: Set<String>? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -48,152 +108,449 @@ class CihazActivity : AppCompatActivity() {
             finish()
             return
         }
-        ref =Bulut.db().collection("aileler").document(Yardim.aileId(this))
+        ref = Bulut.db().collection("aileler").document(Yardim.aileId(this))
             .collection("cihazlar").document(cihazId)
 
-        val kok = LinearLayout(this)
-        kok.orientation = LinearLayout.VERTICAL
-        kok.setPadding(40, 40, 40, 40)
+        sayfa = T.sayfa(this, "Cihaz", "Yukleniyor...")
+        setContentView(sayfa.kok)
+        val ic = sayfa.icerik
+        val bosluk = T.dp(this, 14)
 
-        adText = TextView(this)
-        adText.textSize = 24f
-        adText.setTypeface(null, Typeface.BOLD)
-        kok.addView(adText)
+        ic.addView(ozetKarti(), T.genis(bosluk))
+        istekKart = istekKartiKur()
+        ic.addView(istekKart, T.genis(bosluk))
+        uyariKart = uyariKartiKur()
+        ic.addView(uyariKart, T.genis(bosluk))
+        ic.addView(konumKarti(), T.genis(bosluk))
+        ic.addView(kullanimKarti(), T.genis(bosluk))
+        ic.addView(haftaKarti(), T.genis(bosluk))
+        ic.addView(olayKarti(), T.genis(bosluk))
+        ic.addView(kurallarKarti(), T.genis(bosluk))
+        ic.addView(uygulamalarKarti(), T.genis(bosluk))
+        ic.addView(webFiltreKarti(), T.genis(bosluk))
 
-        bilgiText = TextView(this)
-        bilgiText.textSize = 15f
-        bilgiText.setPadding(0, 12, 0, 12)
-        kok.addView(bilgiText)
-
-        kilitBtn = Button(this)
-        kilitBtn.text = "Simdi Kilitle"
-        kilitBtn.setOnClickListener {
-            ref.update("ayarlar.kilitli", !kilitli)
-                .addOnSuccessListener { mesaj(if (!kilitli) "Kilit acildi" else "Cihaz kilitlendi") }
-                .addOnFailureListener { mesaj("Hata: " + it.message) }
-        }
-        kok.addView(kilitBtn)
-
-        kok.addView(bolum("Konum"))
-        konumText = TextView(this)
-        konumText.textSize = 15f
-        kok.addView(konumText)
-
-        val konumIste = Button(this)
-        konumIste.text = "Konumu Guncelle"
-        konumIste.setOnClickListener {
-            ref.update("konumIste", System.currentTimeMillis())
-                .addOnSuccessListener { mesaj("Cihazdan konum istendi, birkac saniye bekleyin") }
-                .addOnFailureListener { mesaj("Hata: " + it.message) }
-        }
-        kok.addView(konumIste)
-
-        val harita = Button(this)
-        harita.text = "Haritada Ac"
-        harita.setOnClickListener {
-            if (konumVar) {
-                val url = "https://maps.google.com/?q=" + sonLat + "," + sonLng
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-            } else {
-                mesaj("Henuz konum yok")
-            }
-        }
-        kok.addView(harita)
-
-        kok.addView(bolum("Bugunku kullanim"))
-        kullanimText = TextView(this)
-        kullanimText.textSize = 15f
-        kok.addView(kullanimText)
-
-        kok.addView(bolum("Kurallar"))
-        kok.addView(etiket("Gunluk ekran suresi limiti (dakika, 0 = limitsiz)"))
-        limitAlan = EditText(this)
-        limitAlan.inputType = InputType.TYPE_CLASS_NUMBER
-        kok.addView(limitAlan)
-
-        kok.addView(etiket("Uyku saati baslangic (SS:DD, bos = kapali)"))
-        basAlan = EditText(this)
-        basAlan.hint = "21:30"
-        kok.addView(basAlan)
-
-        kok.addView(etiket("Uyku saati bitis (SS:DD)"))
-        bitAlan = EditText(this)
-        bitAlan.hint = "07:00"
-        kok.addView(bitAlan)
-
-        kok.addView(etiket("Cocuk cihazindaki ebeveyn PIN'i (bos = degistirme)"))
-        pinAlan = EditText(this)
-        pinAlan.inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-        kok.addView(pinAlan)
-
-        val kaydet1 = Button(this)
-        kaydet1.text = "Kurallari Kaydet ve Gonder"
-        kaydet1.setOnClickListener { kaydet() }
-        kok.addView(kaydet1)
-
-        kok.addView(bolum("Engellenecek uygulamalar"))
-        uygulamaKutu = LinearLayout(this)
-        uygulamaKutu.orientation = LinearLayout.VERTICAL
-        kok.addView(uygulamaKutu)
-
-        val kaydet2 = Button(this)
-        kaydet2.text = "Kurallari Kaydet ve Gonder"
-        kaydet2.setOnClickListener { kaydet() }
-        kok.addView(kaydet2)
-
-        val sil = Button(this)
-        sil.text = "Bu Cihazi Aileden Cikar"
-        sil.setOnClickListener {
-            AlertDialog.Builder(this)
-                .setTitle("Emin misiniz?")
-                .setMessage("Cihaz listeden kaldirilir. Cocuk cihazindaki uygulama yerel kurallarla calismaya devam eder.")
-                .setPositiveButton("Cikar") { _, _ ->
-                    ref.delete().addOnSuccessListener { finish() }
-                }
-                .setNegativeButton("Vazgec", null)
-                .show()
-        }
-        kok.addView(sil)
-
-        val kaydirma = ScrollView(this)
-        kaydirma.addView(kok)
-        setContentView(kaydirma)
+        val cikar = T.buton(this, "Bu Cihazi Aileden Cikar", T.KIRMIZI_ACIK, T.KIRMIZI) { cihaziCikar() }
+        ic.addView(cikar, T.genis())
 
         Bulut.girisYap(this, {
+            ref.update("konumIste", System.currentTimeMillis())
             dinleyici = ref.addSnapshotListener { d, e ->
                 if (e != null) {
-                    bilgiText.text = "Baglanti hatasi: " + e.message
+                    durumYazi.text = "Baglanti hatasi: " + e.message
                 } else if (d != null && d.exists()) {
+                    son = d
                     guncelle(d)
                 } else if (d != null) {
                     finish()
                 }
             }
-        }, { bilgiText.text = it })
+        }, { durumYazi.text = it })
+    }
+
+    override fun onPause() {
+        if (canli && ::ref.isInitialized) canliKapat()
+        super.onPause()
     }
 
     override fun onDestroy() {
         dinleyici?.remove()
+        zamanlayici.removeCallbacksAndMessages(null)
+        if (::harita.isInitialized) harita.destroy()
         super.onDestroy()
     }
 
+    // ================= Kartlar =================
+
+    private fun ozetKarti(): View {
+        val k = T.kart(this)
+        k.gravity = Gravity.CENTER_HORIZONTAL
+        halka = Halka(this, 150)
+        k.addView(halka)
+
+        ozetYazi = T.yazi(this, "", 16f, T.YAZI, true)
+        ozetYazi.gravity = Gravity.CENTER
+        ozetYazi.setPadding(0, T.dp(this, 10), 0, 0)
+        k.addView(ozetYazi, T.genis())
+
+        durumYazi = T.yazi(this, "", 14f, T.SOLUK)
+        durumYazi.gravity = Gravity.CENTER
+        durumYazi.setPadding(0, T.dp(this, 4), 0, T.dp(this, 14))
+        k.addView(durumYazi, T.genis())
+
+        val satir = LinearLayout(this)
+        satir.orientation = LinearLayout.HORIZONTAL
+        kilitBtn = T.buton(this, "Kilitle", T.KIRMIZI) { kilitDegistir() }
+        satir.addView(kilitBtn, T.agirlik(0, T.dp(this, 6)))
+        satir.addView(T.ikinci(this, "Ek Sure Ver") { ekSureVer() }, T.agirlik(T.dp(this, 6), 0))
+        k.addView(satir, T.genis())
+        return k
+    }
+
+    private fun istekKartiKur(): LinearLayout {
+        val k = T.kart(this, T.TURUNCU_ACIK)
+        istekYazi = T.yazi(this, "", 16f, T.TURUNCU_KOYU, true)
+        istekYazi.setPadding(0, 0, 0, T.dp(this, 12))
+        k.addView(istekYazi)
+        val satir = LinearLayout(this)
+        satir.orientation = LinearLayout.HORIZONTAL
+        satir.addView(T.buton(this, "Onayla", T.YESIL) { istekCevap(true) }, T.agirlik(0, T.dp(this, 6)))
+        satir.addView(T.buton(this, "Reddet", Color.WHITE, T.KIRMIZI) { istekCevap(false) }, T.agirlik(T.dp(this, 6), 0))
+        k.addView(satir, T.genis())
+        k.visibility = View.GONE
+        return k
+    }
+
+    private fun uyariKartiKur(): LinearLayout {
+        val k = T.kart(this, T.KIRMIZI_ACIK)
+        k.addView(T.yazi(this, "Dikkat", 16f, T.KIRMIZI, true))
+        uyariYazi = T.yazi(this, "", 14f, T.YAZI)
+        uyariYazi.setPadding(0, T.dp(this, 6), 0, 0)
+        k.addView(uyariYazi)
+        k.visibility = View.GONE
+        return k
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun konumKarti(): View {
+        val k = T.kart(this)
+        k.addView(T.bolumBaslik(this, "Konum"))
+
+        harita = WebView(this)
+        harita.settings.javaScriptEnabled = true
+        harita.settings.domStorageEnabled = true
+        harita.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView?, url: String?) {
+                haritaHazir = true
+                bekleyenKonum?.let { harita.evaluateJavascript(it, null) }
+                bekleyenKonum = null
+            }
+        }
+        harita.loadDataWithBaseURL("https://aile.local/", HARITA_HTML, "text/html", "utf-8", null)
+        harita.setOnTouchListener { v, _ ->
+            v.parent.requestDisallowInterceptTouchEvent(true)
+            false
+        }
+        val hlp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, T.dp(this, 240))
+        hlp.bottomMargin = T.dp(this, 10)
+        k.addView(harita, hlp)
+
+        konumYazi = T.yazi(this, "Konum bekleniyor...", 14f, T.SOLUK)
+        konumYazi.setPadding(0, 0, 0, T.dp(this, 12))
+        k.addView(konumYazi)
+
+        val satir = LinearLayout(this)
+        satir.orientation = LinearLayout.HORIZONTAL
+        canliBtn = T.buton(this, "Canli Takip") { if (canli) canliKapat() else canliAc() }
+        satir.addView(canliBtn, T.agirlik(0, T.dp(this, 6)))
+        satir.addView(T.ikinci(this, "Haritalarda Ac") { haritadaAc() }, T.agirlik(T.dp(this, 6), 0))
+        k.addView(satir, T.genis(T.dp(this, 10)))
+
+        k.addView(T.ikinci(this, "Telefonu Caldir (sessizde bile)") { telefonuCaldir() }, T.genis(T.dp(this, 18)))
+
+        k.addView(T.yazi(this, "Guvenli bolgeler", 15f, T.YAZI, true))
+        bolgeYazi = T.yazi(this, "Henuz bolge yok.", 13f, T.SOLUK)
+        bolgeYazi.setPadding(0, T.dp(this, 4), 0, T.dp(this, 8))
+        k.addView(bolgeYazi)
+        val bolgeSatir = LinearLayout(this)
+        bolgeSatir.orientation = LinearLayout.HORIZONTAL
+        bolgeSatir.addView(T.ikinci(this, "Burasi Ev") { bolgeEkle("Ev") }, T.agirlik(0, T.dp(this, 4)))
+        bolgeSatir.addView(T.ikinci(this, "Burasi Okul") { bolgeEkle("Okul") }, T.agirlik(T.dp(this, 4), T.dp(this, 4)))
+        bolgeSatir.addView(T.ikinci(this, "Sil") { bolgeSil() }, T.agirlik(T.dp(this, 4), 0))
+        k.addView(bolgeSatir, T.genis())
+        return k
+    }
+
+    private fun haftaKarti(): View {
+        val k = T.kart(this)
+        k.addView(T.bolumBaslik(this, "Son 7 Gun"))
+        haftaKutu = LinearLayout(this)
+        haftaKutu.orientation = LinearLayout.HORIZONTAL
+        haftaKutu.gravity = Gravity.BOTTOM
+        k.addView(haftaKutu, T.genis())
+        return k
+    }
+
+    private fun olayKarti(): View {
+        val k = T.kart(this)
+        k.addView(T.bolumBaslik(this, "Son Olaylar"))
+        olayKutu = LinearLayout(this)
+        olayKutu.orientation = LinearLayout.VERTICAL
+        k.addView(olayKutu, T.genis())
+        return k
+    }
+
+    private fun webFiltreKarti(): View {
+        val k = T.kart(this)
+        k.addView(T.bolumBaslik(this, "Web Filtresi (zararli siteler)"))
+        val a = T.yazi(
+            this,
+            "Yetiskin ve zararli siteleri tum tarayicilarda engellemek icin cocuk cihazinda bir kez ayar yapin:\n\n" +
+                "1. Cocuk cihazinda Ayarlar'i acin (PIN istenir).\n" +
+                "2. 'Ozel DNS' yazip arayin (Baglantilar / Ag ve Internet altinda).\n" +
+                "3. 'Ozel DNS saglayici ana makine adi'ni secin.\n" +
+                "4. Su adresi yazin:  family.adguard-dns.com\n" +
+                "5. Kaydedin.\n\n" +
+                "Ayarlar PIN ile korundugu icin cocuk bunu geri alamaz.",
+            14f, T.SOLUK
+        )
+        k.addView(a)
+        return k
+    }
+
+    private fun kullanimKarti(): View {
+        val k = T.kart(this)
+        k.addView(T.bolumBaslik(this, "Bugunku Kullanim"))
+        kullanimKutu = LinearLayout(this)
+        kullanimKutu.orientation = LinearLayout.VERTICAL
+        k.addView(kullanimKutu, T.genis())
+        return k
+    }
+
+    private fun kurallarKarti(): View {
+        val k = T.kart(this)
+        k.addView(T.bolumBaslik(this, "Kurallar"))
+
+        // Gunluk limit
+        k.addView(T.yazi(this, "Gunluk ekran suresi", 14f, T.SOLUK))
+        val limitSatir = LinearLayout(this)
+        limitSatir.orientation = LinearLayout.HORIZONTAL
+        limitSatir.gravity = Gravity.CENTER_VERTICAL
+        limitSatir.setPadding(0, T.dp(this, 6), 0, T.dp(this, 8))
+        val eksi = T.ikinci(this, "−15") { limitDegistir(-15) }
+        val arti = T.ikinci(this, "+15") { limitDegistir(15) }
+        limitYazi = T.yazi(this, "-", 22f, T.YAZI, true)
+        limitYazi.gravity = Gravity.CENTER
+        limitSatir.addView(eksi, LinearLayout.LayoutParams(T.dp(this, 72), LinearLayout.LayoutParams.WRAP_CONTENT))
+        limitSatir.addView(limitYazi, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        limitSatir.addView(arti, LinearLayout.LayoutParams(T.dp(this, 72), LinearLayout.LayoutParams.WRAP_CONTENT))
+        k.addView(limitSatir, T.genis())
+
+        val hazir = LinearLayout(this)
+        hazir.orientation = LinearLayout.HORIZONTAL
+        val secenekler = listOf(Pair("Limitsiz", 0), Pair("1 sa", 60), Pair("2 sa", 120), Pair("3 sa", 180), Pair("4 sa", 240))
+        for ((yazi, dk) in secenekler) {
+            val b = T.rozet(this, yazi, T.ANA_ACIK, T.ANA)
+            b.textSize = 14f
+            b.setPadding(T.dp(this, 14), T.dp(this, 8), T.dp(this, 14), T.dp(this, 8))
+            b.setOnClickListener { limitKaydet(dk) }
+            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            lp.rightMargin = T.dp(this, 8)
+            hazir.addView(b, lp)
+        }
+        val yatay = HorizontalScrollView(this)
+        yatay.isHorizontalScrollBarEnabled = false
+        yatay.addView(hazir)
+        k.addView(yatay, T.genis(T.dp(this, 14)))
+
+        // Hafta sonu
+        hsYazi = T.yazi(this, "Hafta sonu: hafta ici ile ayni", 14f, T.SOLUK)
+        k.addView(hsYazi)
+        k.addView(cipSatiri(listOf(Pair("Ayni", -1), Pair("2 sa", 120), Pair("3 sa", 180), Pair("4 sa", 240), Pair("5 sa", 300), Pair("Limitsiz", 0))) { dk ->
+            kaydet(hashMapOf("ayarlar.limitHs" to dk), "Hafta sonu: " + (if (dk < 0) "hafta ici ile ayni" else Yardim.limitYaz(dk)))
+        }, T.genis(T.dp(this, 18)))
+
+        // Uyku saati
+        k.addView(T.yazi(this, "Uyku saati (bu saatlerde cihaz kapali)", 14f, T.SOLUK))
+        val uyku = LinearLayout(this)
+        uyku.orientation = LinearLayout.HORIZONTAL
+        uyku.setPadding(0, T.dp(this, 6), 0, T.dp(this, 4))
+        uykuBasBtn = T.ikinci(this, "Baslangic") { saatSec(true) }
+        uykuBitBtn = T.ikinci(this, "Bitis") { saatSec(false) }
+        uyku.addView(uykuBasBtn, T.agirlik(0, T.dp(this, 6)))
+        uyku.addView(uykuBitBtn, T.agirlik(T.dp(this, 6), 0))
+        k.addView(uyku, T.genis())
+        uykuDurum = T.yazi(this, "", 13f, T.SOLUK)
+        uykuDurum.setPadding(0, T.dp(this, 4), 0, 0)
+        k.addView(uykuDurum)
+        val kapat = T.yazi(this, "Uyku saatini kapat", 14f, T.KIRMIZI, true)
+        kapat.setPadding(0, T.dp(this, 8), 0, T.dp(this, 18))
+        kapat.setOnClickListener {
+            kaydet(hashMapOf("ayarlar.yatisBas" to -1, "ayarlar.yatisBit" to -1), "Uyku saati kapatildi")
+        }
+        k.addView(kapat)
+
+        // Okul saati
+        k.addView(T.yazi(this, "Okul saati (hafta ici, sadece izin verdiginiz uygulamalar acik)", 14f, T.SOLUK))
+        val okul = LinearLayout(this)
+        okul.orientation = LinearLayout.HORIZONTAL
+        okul.setPadding(0, T.dp(this, 6), 0, T.dp(this, 4))
+        okulBasBtn = T.ikinci(this, "Baslangic") { okulSaatSec(true) }
+        okulBitBtn = T.ikinci(this, "Bitis") { okulSaatSec(false) }
+        okul.addView(okulBasBtn, T.agirlik(0, T.dp(this, 6)))
+        okul.addView(okulBitBtn, T.agirlik(T.dp(this, 6), 0))
+        k.addView(okul, T.genis())
+        okulDurum = T.yazi(this, "", 13f, T.SOLUK)
+        okulDurum.setPadding(0, T.dp(this, 4), 0, 0)
+        k.addView(okulDurum)
+        val okulKapat = T.yazi(this, "Okul saatini kapat", 14f, T.KIRMIZI, true)
+        okulKapat.setPadding(0, T.dp(this, 8), 0, T.dp(this, 18))
+        okulKapat.setOnClickListener {
+            kaydet(hashMapOf("ayarlar.okulBas" to -1, "ayarlar.okulBit" to -1), "Okul saati kapatildi")
+        }
+        k.addView(okulKapat)
+
+        // Ek sure istekleri
+        istekSinirYazi = T.yazi(this, "Ek sure istekleri", 14f, T.SOLUK)
+        k.addView(istekSinirYazi)
+        k.addView(cipSatiri(listOf(Pair("Kapali", 0), Pair("Gunde 1", 1), Pair("Gunde 2", 2), Pair("Gunde 3", 3), Pair("Gunde 5", 5))) { n ->
+            kaydet(hashMapOf("ayarlar.istekMaks" to n), if (n == 0) "Ek sure istegi kapatildi" else "Gunde en fazla " + n + " istek")
+        }, T.genis(T.dp(this, 6)))
+        k.addView(cipSatiri(listOf(Pair("Arada 15 dk", 15), Pair("Arada 30 dk", 30), Pair("Arada 1 sa", 60), Pair("Arada 2 sa", 120))) { dk ->
+            kaydet(hashMapOf("ayarlar.istekAra" to dk), "Iki istek arasi en az " + dk + " dk")
+        }, T.genis(T.dp(this, 18)))
+
+        // Yeni uygulama onayi
+        val yeniSatir = LinearLayout(this)
+        yeniSatir.orientation = LinearLayout.HORIZONTAL
+        yeniSatir.gravity = Gravity.CENTER_VERTICAL
+        val yeniMetin = LinearLayout(this)
+        yeniMetin.orientation = LinearLayout.VERTICAL
+        yeniMetin.addView(T.yazi(this, "Yeni uygulama onayi", 15f, T.YAZI, true))
+        yeniMetin.addView(T.yazi(this, "Yuklenen her yeni uygulama siz acana kadar kapali kalir", 13f, T.SOLUK))
+        yeniSatir.addView(yeniMetin, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        yeniOnaySw = SwitchCompat(this)
+        yeniOnaySw.setOnCheckedChangeListener { _, acik ->
+            if (yeniOnayGuncelleniyor) return@setOnCheckedChangeListener
+            kaydet(hashMapOf("ayarlar.yeniOnay" to acik), if (acik) "Yeni uygulamalar onayinizi bekleyecek" else "Yeni uygulama onayi kapatildi")
+        }
+        yeniSatir.addView(yeniOnaySw)
+        k.addView(yeniSatir, T.genis(T.dp(this, 18)))
+
+        // PIN
+        k.addView(T.yazi(this, "Cocuk cihazindaki ebeveyn sifresi", 14f, T.SOLUK))
+        val pin = T.ikinci(this, "PIN Degistir") { pinDegistir() }
+        val plp = T.genis()
+        plp.topMargin = T.dp(this, 6)
+        k.addView(pin, plp)
+        return k
+    }
+
+    private fun uygulamalarKarti(): View {
+        val k = T.kart(this)
+        k.addView(T.bolumBaslik(this, "Uygulamalar"))
+
+        // Kisitlanan programlar: sadece engelli olanlar, tik kaldirilinca acilir
+        kisitliBtn = T.buton(this, "Kisitlanan Programlar  ▾", T.KIRMIZI_ACIK, T.KIRMIZI) {
+            kisitliKutu.visibility = if (kisitliKutu.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            kisitliBaslikYaz()
+        }
+        k.addView(kisitliBtn, T.genis(T.dp(this, 8)))
+        kisitliKutu = LinearLayout(this)
+        kisitliKutu.orientation = LinearLayout.VERTICAL
+        kisitliKutu.setPadding(T.dp(this, 4), 0, 0, T.dp(this, 8))
+        kisitliKutu.visibility = View.GONE
+        k.addView(kisitliKutu, T.genis())
+
+        // Tum uygulamalar: ac/kapat, sure siniri, okul izni
+        tumBtn = T.ikinci(this, "Tum Uygulamalar  ▾") {
+            tumKutu.visibility = if (tumKutu.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            tumBtn.text = if (tumKutu.visibility == View.VISIBLE) "Tum Uygulamalar  ▴" else "Tum Uygulamalar  ▾"
+        }
+        k.addView(tumBtn, T.genis())
+        tumKutu = LinearLayout(this)
+        tumKutu.orientation = LinearLayout.VERTICAL
+        tumKutu.visibility = View.GONE
+        tumKutu.addView(
+            T.yazi(this, "Anahtari kapatilan uygulama acilmaz. Sure siniri ve okul izni icin uygulama adina dokunun.", 13f, T.SOLUK),
+            T.genis()
+        )
+        aramaAlan = EditText(this)
+        aramaAlan.hint = "Uygulama ara"
+        aramaAlan.setSingleLine()
+        aramaAlan.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: Editable?) = uygulamaFiltrele()
+        })
+        tumKutu.addView(aramaAlan, T.genis())
+        uygulamaKutu = LinearLayout(this)
+        uygulamaKutu.orientation = LinearLayout.VERTICAL
+        tumKutu.addView(uygulamaKutu, T.genis())
+        k.addView(tumKutu, T.genis())
+        return k
+    }
+
+    private fun kisitliBaslikYaz() {
+        val ok = if (kisitliKutu.visibility == View.VISIBLE) "▴" else "▾"
+        kisitliBtn.text = "Kisitlanan Programlar (" + kisitliSayi + ")  " + ok
+    }
+
+    private fun kisitlilariCiz(engelli: Set<String>, adlar: Map<String, String>) {
+        kisitliKutu.removeAllViews()
+        kisitliSayi = engelli.size
+        kisitliBaslikYaz()
+        if (engelli.isEmpty()) {
+            kisitliKutu.addView(T.yazi(this, "Kisitlanan program yok.", 14f, T.SOLUK))
+            return
+        }
+        kisitliKutu.addView(T.yazi(this, "Acmak istediginiz programin tikini kaldirin.", 13f, T.SOLUK))
+        for (p in engelli.sortedBy { (adlar[it] ?: it).lowercase() }) {
+            val adi = adlar[p] ?: p
+            val cb = CheckBox(this)
+            cb.text = adi
+            cb.textSize = 15f
+            cb.setTextColor(T.YAZI)
+            cb.isChecked = true
+            cb.setOnCheckedChangeListener { _, isaretli ->
+                if (!isaretli) {
+                    ref.update("ayarlar.engelli", FieldValue.arrayRemove(p), "yeniler", FieldValue.arrayRemove(p))
+                        .addOnSuccessListener { mesaj(adi + " acildi") }
+                        .addOnFailureListener { mesaj("Hata: " + it.message) }
+                }
+            }
+            kisitliKutu.addView(cb, T.genis())
+        }
+    }
+
+    // ================= Guncelleme =================
+
     private fun guncelle(d: DocumentSnapshot) {
-        val ad = d.getString("ad") ?: "Cihaz"
-        adText.text = ad
-        title = ad
+        ad = d.getString("ad") ?: "Cihaz"
+        sayfa.baslik.text = ad
+        sayfa.altBaslik.text = d.getString("model") ?: ""
 
-        val ayar = d.get("ayarlar") as? Map<*, *> ?: emptyMap<String, Any>()
-        kilitli = ayar["kilitli"] as? Boolean ?: false
+        // Ozet
+        val hd = Yardim.halkaDegerleri(d)
+        halka.ayarla(hd.oran, hd.renk, hd.ust, hd.alt)
+        val limit = Yardim.limit(d)
+        val ek = Yardim.ekDk(d)
+        val bugun = Yardim.bugunDk(d)
+        ozetYazi.text = "Bugun " + Yardim.sure(bugun) + " kullandi" +
+            (if (limit > 0) "\nLimit " + Yardim.sure(limit.toLong()) + (if (ek > 0) " + " + ek + " dk ek sure" else "") else "\nLimit yok")
+        val pil = d.getLong("pil")
+        val sarj = d.getBoolean("sarj") ?: false
+        durumYazi.text = (if (Yardim.cevrimici(d)) "● Cevrimici" else "Son gorulme " + Yardim.sureOnce(d.getLong("sonGorulme") ?: 0L)) +
+            (if (pil != null) "   ·   Pil %" + pil + (if (sarj) " (sarjda)" else "") else "")
+        durumYazi.setTextColor(if (Yardim.cevrimici(d)) T.YESIL else T.SOLUK)
+        val kilitli = Yardim.kilitli(d)
         kilitBtn.text = if (kilitli) "Kilidi Ac" else "Simdi Kilitle"
-        val limit = (ayar["limitDk"] as? Number)?.toInt() ?: 0
-        val bugun = d.getLong("bugunDk") ?: 0L
+        kilitBtn.background = T.sekil(if (kilitli) T.YESIL else T.KIRMIZI, T.dp(this, 14).toFloat())
 
-        bilgiText.text = "Model: " + (d.getString("model") ?: "-") +
-            "\nSon gorulme: " + Yardim.sureOnce(d.getLong("sonGorulme") ?: 0L) +
-            "\nBugun: " + Yardim.sure(bugun) + (if (limit > 0) " / limit " + limit + " dk" else " (limit yok)") +
-            "\nDurum: " + (if (kilitli) "KILITLI" else "acik") +
-            "\nUygulama surumu: v" + (d.getLong("surum") ?: 0L)
+        // Ek sure istegi
+        val istek = d.get("istek") as? Map<*, *>
+        if (istek != null) {
+            val dk = (istek["dk"] as? Number)?.toInt() ?: 15
+            val zaman = (istek["zaman"] as? Number)?.toLong() ?: 0L
+            istekYazi.text = ad + " " + dk + " dk ek sure istiyor (" + Yardim.sureOnce(zaman) + ")"
+            istekKart.visibility = View.VISIBLE
+        } else {
+            istekKart.visibility = View.GONE
+        }
 
+        // Uyarilar
+        val uyarilar = Yardim.eksikIzinler(d).toMutableList()
+        val sonGorulme = d.getLong("sonGorulme") ?: 0L
+        if (System.currentTimeMillis() - sonGorulme > 60 * 60000L) {
+            uyarilar.add("Cihaz " + Yardim.sureOnce(sonGorulme) + " goruldu. Kapali, internetsiz veya uygulama durdurulmus olabilir.")
+        }
+        if (uyarilar.isEmpty()) {
+            uyariKart.visibility = View.GONE
+        } else {
+            uyariYazi.text = uyarilar.joinToString("\n") { "• $it" }
+            uyariKart.visibility = View.VISIBLE
+        }
+
+        // Konum
         val konum = d.get("konum") as? Map<*, *>
         if (konum != null) {
             sonLat = (konum["lat"] as? Number)?.toDouble() ?: 0.0
@@ -201,93 +558,517 @@ class CihazActivity : AppCompatActivity() {
             val dogruluk = (konum["dogruluk"] as? Number)?.toInt() ?: 0
             val zaman = (konum["zaman"] as? Number)?.toLong() ?: 0L
             konumVar = true
-            konumText.text = "Son konum: " + Yardim.sureOnce(zaman) + " (yaklasik " + dogruluk + " m)" +
-                "\n" + String.format("%.5f, %.5f", sonLat, sonLng)
+            konumYazi.text = "Son konum " + Yardim.sureOnce(zaman) + "  ·  yaklasik " + dogruluk + " m" +
+                (if (canli) "\nCanli takip acik (10 sn'de bir guncellenir)" else "")
+            haritayaGonder(sonLat, sonLng, dogruluk)
         } else {
-            konumVar = false
-            konumText.text = "Henuz konum gelmedi. Cocuk cihazinda konum izni verilmis olmali."
+            konumYazi.text = "Henuz konum gelmedi. Cocuk cihazinda konum izni 'her zaman' olmali."
         }
 
-        val kullanim = d.get("kullanim") as? List<*>
-        val sb = StringBuilder()
-        kullanim?.forEach { k ->
-            val m = k as? Map<*, *> ?: return@forEach
-            sb.append(m["ad"] ?: "?").append(": ").append(Yardim.sure((m["dk"] as? Number)?.toLong() ?: 0L)).append("\n")
-        }
-        kullanimText.text = if (sb.isEmpty()) "Henuz veri yok." else sb.toString()
+        // Kullanim
+        kullanimCiz(d.get("kullanim") as? List<*>)
 
-        if (!formDolduruldu) {
-            formDolduruldu = true
-            limitAlan.setText(limit.toString())
-            basAlan.setText(Yardim.dkYaz((ayar["yatisBas"] as? Number)?.toInt() ?: -1))
-            bitAlan.setText(Yardim.dkYaz((ayar["yatisBit"] as? Number)?.toInt() ?: -1))
-        }
+        // Kurallar
+        limitYazi.text = Yardim.limitYaz(limit)
+        val a = Yardim.ayarlar(d)
+        val bas = (a["yatisBas"] as? Number)?.toInt() ?: -1
+        val bit = (a["yatisBit"] as? Number)?.toInt() ?: -1
+        uykuBasBtn.text = if (bas >= 0) "Baslangic  " + Yardim.dkYaz(bas) else "Baslangic sec"
+        uykuBitBtn.text = if (bit >= 0) "Bitis  " + Yardim.dkYaz(bit) else "Bitis sec"
+        uykuDurum.text = if (bas >= 0 && bit >= 0 && bas != bit) "Aktif: " + Yardim.dkYaz(bas) + " - " + Yardim.dkYaz(bit) else "Kapali"
 
-        if (kutular.isEmpty()) {
-            val engelli = (ayar["engelli"] as? List<*>)?.filterIsInstance<String>()?.toSet() ?: emptySet()
-            val uygulamalar = d.get("uygulamalar") as? List<*>
-            if (uygulamalar.isNullOrEmpty()) {
-                if (uygulamaKutu.childCount == 0) {
-                    uygulamaKutu.addView(etiket("Uygulama listesi cocuk cihazindan bekleniyor..."))
-                }
-            } else {
-                uygulamaKutu.removeAllViews()
-                for (u in uygulamalar) {
-                    val m = u as? Map<*, *> ?: continue
-                    val p = m["p"] as? String ?: continue
-                    val cb = CheckBox(this)
-                    cb.text = (m["ad"] as? String) ?: p
-                    cb.isChecked = engelli.contains(p)
-                    uygulamaKutu.addView(cb)
-                    kutular.add(Pair(p, cb))
-                }
-            }
+        val hs = Yardim.limitHs(d)
+        hsYazi.text = "Hafta sonu: " + (if (hs < 0) "hafta ici ile ayni" else Yardim.limitYaz(hs))
+        val okBas = (a["okulBas"] as? Number)?.toInt() ?: -1
+        val okBit = (a["okulBit"] as? Number)?.toInt() ?: -1
+        okulBasBtn.text = if (okBas >= 0) "Baslangic  " + Yardim.dkYaz(okBas) else "Baslangic sec"
+        okulBitBtn.text = if (okBit >= 0) "Bitis  " + Yardim.dkYaz(okBit) else "Bitis sec"
+        okulDurum.text = if (okBas >= 0 && okBit > okBas) "Aktif (Pzt-Cuma): " + Yardim.dkYaz(okBas) + " - " + Yardim.dkYaz(okBit) else "Kapali"
+        val maks = (a["istekMaks"] as? Number)?.toInt() ?: 3
+        val ara = (a["istekAra"] as? Number)?.toInt() ?: 30
+        istekSinirYazi.text = "Ek sure istekleri: " + (if (maks == 0) "kapali" else "gunde en fazla " + maks + ", arada en az " + ara + " dk")
+        yeniOnayGuncelleniyor = true
+        yeniOnaySw.isChecked = a["yeniOnay"] as? Boolean ?: false
+        yeniOnayGuncelleniyor = false
+
+        // Bolgeler
+        val bolgeler = (a["bolgeler"] as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()
+        val suan = d.getString("bolge") ?: "?"
+        bolgeYazi.text = if (bolgeler.isEmpty()) "Henuz bolge yok. Cocuk evdeyken 'Burasi Ev'e basin." else
+            bolgeler.joinToString(", ") { (it["ad"] as? String) ?: "?" } +
+                (if (suan != "?") "\nSu an: " + (if (suan.isEmpty()) "bolge disinda" else suan) else "")
+        val js = StringBuilder("bolgeler([")
+        for ((i, b) in bolgeler.withIndex()) {
+            if (i > 0) js.append(",")
+            js.append("[").append((b["lat"] as? Number)?.toDouble() ?: 0.0).append(",")
+                .append((b["lng"] as? Number)?.toDouble() ?: 0.0).append(",")
+                .append((b["r"] as? Number)?.toDouble() ?: 200.0).append("]")
+        }
+        js.append("]);")
+        haritaJs(js.toString())
+
+        // Gecmis ve olaylar
+        haftaCiz(d.get("gunluk") as? Map<*, *>)
+        olaylariCiz(d.get("olaylar") as? List<*>)
+
+        // Uygulamalar
+        uygulamalariCiz(d, a)
+    }
+
+    private fun haftaCiz(gunluk: Map<*, *>?) {
+        haftaKutu.removeAllViews()
+        val bicim = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
+        val gunAdi = java.text.SimpleDateFormat("EEE", java.util.Locale("tr"))
+        val cal = java.util.Calendar.getInstance()
+        cal.add(java.util.Calendar.DAY_OF_YEAR, -6)
+        val gunler = ArrayList<Pair<String, Long>>()
+        for (i in 0 until 7) {
+            val anahtar = bicim.format(cal.time)
+            gunler.add(Pair(gunAdi.format(cal.time), (gunluk?.get(anahtar) as? Number)?.toLong() ?: 0L))
+            cal.add(java.util.Calendar.DAY_OF_YEAR, 1)
+        }
+        val enCok = gunler.maxOf { it.second }.coerceAtLeast(1L)
+        val yukseklik = T.dp(this, 110)
+        for ((ad, dk) in gunler) {
+            val sutun = LinearLayout(this)
+            sutun.orientation = LinearLayout.VERTICAL
+            sutun.gravity = Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM
+            val deger = T.yazi(this, if (dk > 0) Yardim.saat(dk) else "-", 11f, T.SOLUK)
+            deger.gravity = Gravity.CENTER
+            sutun.addView(deger)
+            val cubuk = View(this)
+            cubuk.background = T.sekil(T.ANA, T.dp(this, 6).toFloat())
+            val h = (yukseklik * (dk.toFloat() / enCok.toFloat())).toInt().coerceAtLeast(T.dp(this, 4))
+            val clp = LinearLayout.LayoutParams(T.dp(this, 22), h)
+            clp.topMargin = T.dp(this, 4)
+            sutun.addView(cubuk, clp)
+            val etiket = T.yazi(this, ad, 12f, T.YAZI)
+            etiket.gravity = Gravity.CENTER
+            sutun.addView(etiket)
+            val slp = LinearLayout.LayoutParams(0, yukseklik + T.dp(this, 44), 1f)
+            haftaKutu.addView(sutun, slp)
         }
     }
 
-    private fun kaydet() {
-        val guncel = hashMapOf<String, Any>(
-            "ayarlar.limitDk" to (limitAlan.text.toString().trim().toIntOrNull() ?: 0),
-            "ayarlar.yatisBas" to Yardim.dkOku(basAlan.text.toString()),
-            "ayarlar.yatisBit" to Yardim.dkOku(bitAlan.text.toString())
+    private fun olaylariCiz(liste: List<*>?) {
+        olayKutu.removeAllViews()
+        val olaylar = liste?.mapNotNull { it as? Map<*, *> } ?: emptyList()
+        if (olaylar.isEmpty()) {
+            olayKutu.addView(T.yazi(this, "Henuz olay yok.", 14f, T.SOLUK))
+            return
+        }
+        for (o in olaylar.take(10)) {
+            val t = (o["t"] as? Number)?.toLong() ?: 0L
+            val satir = LinearLayout(this)
+            satir.orientation = LinearLayout.HORIZONTAL
+            satir.setPadding(0, T.dp(this, 4), 0, T.dp(this, 4))
+            satir.addView(T.yazi(this, Yardim.saatYaz(t), 13f, T.SOLUK), LinearLayout.LayoutParams(T.dp(this, 96), LinearLayout.LayoutParams.WRAP_CONTENT))
+            satir.addView(T.yazi(this, (o["m"] as? String) ?: "", 14f, T.YAZI), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            olayKutu.addView(satir, T.genis())
+        }
+    }
+
+    private fun cipSatiri(secenekler: List<Pair<String, Int>>, sec: (Int) -> Unit): View {
+        val satir = LinearLayout(this)
+        satir.orientation = LinearLayout.HORIZONTAL
+        for ((yazi, deger) in secenekler) {
+            val b = T.rozet(this, yazi, T.ANA_ACIK, T.ANA)
+            b.textSize = 14f
+            b.setPadding(T.dp(this, 14), T.dp(this, 8), T.dp(this, 14), T.dp(this, 8))
+            b.setOnClickListener { sec(deger) }
+            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            lp.rightMargin = T.dp(this, 8)
+            satir.addView(b, lp)
+        }
+        val yatay = HorizontalScrollView(this)
+        yatay.isHorizontalScrollBarEnabled = false
+        yatay.addView(satir)
+        return yatay
+    }
+
+    private fun kullanimCiz(liste: List<*>?) {
+        kullanimKutu.removeAllViews()
+        val ogeler = liste?.mapNotNull { it as? Map<*, *> } ?: emptyList()
+        if (ogeler.isEmpty()) {
+            kullanimKutu.addView(T.yazi(this, "Henuz veri yok.", 14f, T.SOLUK))
+            return
+        }
+        val enCok = ogeler.maxOf { (it["dk"] as? Number)?.toLong() ?: 0L }.coerceAtLeast(1L)
+        for (m in ogeler.take(12)) {
+            val dk = (m["dk"] as? Number)?.toLong() ?: 0L
+            val satir = LinearLayout(this)
+            satir.orientation = LinearLayout.VERTICAL
+            satir.setPadding(0, T.dp(this, 6), 0, T.dp(this, 6))
+            val ust = LinearLayout(this)
+            ust.orientation = LinearLayout.HORIZONTAL
+            ust.addView(T.yazi(this, (m["ad"] as? String) ?: "?", 15f, T.YAZI), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            ust.addView(T.yazi(this, Yardim.sure(dk), 14f, T.SOLUK, true))
+            satir.addView(ust)
+            val cubuk = LinearLayout(this)
+            cubuk.orientation = LinearLayout.HORIZONTAL
+            cubuk.background = T.sekil(T.CIZGI, T.dp(this, 4).toFloat())
+            val dolu = View(this)
+            dolu.background = T.sekil(T.ANA, T.dp(this, 4).toFloat())
+            val oran = dk.toFloat() / enCok.toFloat()
+            cubuk.weightSum = 1f
+            cubuk.addView(dolu, LinearLayout.LayoutParams(0, T.dp(this, 8), oran.coerceIn(0.02f, 1f)))
+            val clp = T.genis()
+            clp.topMargin = T.dp(this, 4)
+            satir.addView(cubuk, clp)
+            kullanimKutu.addView(satir, T.genis())
+        }
+    }
+
+    private fun uygulamalariCiz(d: DocumentSnapshot, a: Map<*, *>) {
+        val engelli = (a["engelli"] as? List<*>)?.filterIsInstance<String>()?.toSet() ?: emptySet()
+        val uygulamalar = (d.get("uygulamalar") as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()
+        val adlar = HashMap<String, String>()
+        for (m in uygulamalar) {
+            val p = m["p"] as? String ?: continue
+            adlar[p] = (m["ad"] as? String) ?: p
+        }
+        if (engelli != sonEngelli) {
+            sonEngelli = engelli
+            kisitlilariCiz(engelli, adlar)
+        }
+        if (uygulamalar.isEmpty()) {
+            if (uygulamaSayisi != 0) {
+                uygulamaSayisi = 0
+                uygulamaKutu.removeAllViews()
+                uygulamaKutu.addView(T.yazi(this, "Uygulama listesi cocuk cihazindan bekleniyor...", 14f, T.SOLUK))
+            }
+            return
+        }
+        if (uygulamalar.size != uygulamaSayisi) {
+            uygulamaSayisi = uygulamalar.size
+            uygulamaKutu.removeAllViews()
+            anahtarlar.clear()
+            altYazilar.clear()
+            for (m in uygulamalar) {
+                val p = m["p"] as? String ?: continue
+                val adi = (m["ad"] as? String) ?: p
+                val satir = LinearLayout(this)
+                satir.orientation = LinearLayout.HORIZONTAL
+                satir.gravity = Gravity.CENTER_VERTICAL
+                satir.setPadding(0, T.dp(this, 4), 0, T.dp(this, 4))
+                val metin = LinearLayout(this)
+                metin.orientation = LinearLayout.VERTICAL
+                metin.addView(T.yazi(this, adi, 15f, T.YAZI))
+                val alt = T.yazi(this, "", 12f, T.ANA)
+                alt.visibility = View.GONE
+                metin.addView(alt)
+                altYazilar[p] = alt
+                metin.setOnClickListener { uygulamaAyari(p, adi) }
+                satir.addView(metin, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                val sw = SwitchCompat(this)
+                sw.setOnCheckedChangeListener { _, acik ->
+                    if (anahtarGuncelleniyor) return@setOnCheckedChangeListener
+                    // acik = izinli, kapali = engelli
+                    val deger = if (acik) FieldValue.arrayRemove(p) else FieldValue.arrayUnion(p)
+                    ref.update("ayarlar.engelli", deger, "yeniler", FieldValue.arrayRemove(p))
+                        .addOnSuccessListener { mesaj(adi + (if (acik) " izinli" else " engellendi")) }
+                        .addOnFailureListener { mesaj("Hata: " + it.message) }
+                }
+                satir.addView(sw)
+                uygulamaKutu.addView(satir, T.genis())
+                anahtarlar.add(Triple(p, adi, sw))
+            }
+            uygulamaFiltrele()
+        }
+        anahtarGuncelleniyor = true
+        for ((p, _, sw) in anahtarlar) sw.isChecked = !engelli.contains(p)
+        anahtarGuncelleniyor = false
+
+        val limitler = a["uygLimit"] as? Map<*, *> ?: emptyMap<String, Any>()
+        val okulIzinli = (a["okulIzinli"] as? List<*>)?.filterIsInstance<String>()?.toSet() ?: emptySet()
+        val yeniler = (d.get("yeniler") as? List<*>)?.filterIsInstance<String>()?.toSet() ?: emptySet()
+        for ((p, alt) in altYazilar) {
+            val parca = mutableListOf<String>()
+            if (yeniler.contains(p)) parca.add("YENI")
+            val lim = (limitler[p] as? Number)?.toInt() ?: 0
+            if (lim > 0) parca.add("Gunluk " + Yardim.sure(lim.toLong()))
+            if (okulIzinli.contains(p)) parca.add("Okulda acik")
+            alt.text = parca.joinToString("  ·  ")
+            alt.visibility = if (parca.isEmpty()) View.GONE else View.VISIBLE
+        }
+    }
+
+    private fun uygulamaAyari(p: String, adi: String) {
+        val d = son ?: return
+        val a = Yardim.ayarlar(d)
+        val limitler = a["uygLimit"] as? Map<*, *> ?: emptyMap<String, Any>()
+        val lim = (limitler[p] as? Number)?.toInt() ?: 0
+        val okulda = ((a["okulIzinli"] as? List<*>)?.contains(p)) ?: false
+        val secenekler = arrayOf(
+            "Gunluk sure siniri: " + (if (lim > 0) Yardim.sure(lim.toLong()) else "yok") + "  (degistir)",
+            if (okulda) "Okul saatinde KAPAT" else "Okul saatinde ACIK olsun"
         )
-        if (kutular.isNotEmpty()) {
-            guncel["ayarlar.engelli"] = kutular.filter { it.second.isChecked }.map { it.first }
-        }
-        val pin = pinAlan.text.toString().trim()
-        if (pin.isNotEmpty()) {
-            if (pin.length < 4) {
-                mesaj("PIN en az 4 rakam olmali")
-                return
+        AlertDialog.Builder(this)
+            .setTitle(adi)
+            .setItems(secenekler) { _, i ->
+                if (i == 0) {
+                    val sureler = arrayOf("Sinir yok", "15 dk", "30 dk", "45 dk", "1 saat", "1,5 saat", "2 saat")
+                    val dk = intArrayOf(0, 15, 30, 45, 60, 90, 120)
+                    AlertDialog.Builder(this)
+                        .setTitle(adi + " - gunluk sure")
+                        .setItems(sureler) { _, j ->
+                            val deger: Any = if (dk[j] == 0) FieldValue.delete() else dk[j]
+                            ref.update(com.google.firebase.firestore.FieldPath.of("ayarlar", "uygLimit", p), deger, com.google.firebase.firestore.FieldPath.of("yeniler"), FieldValue.arrayRemove(p))
+                                .addOnSuccessListener { mesaj(adi + ": " + sureler[j]) }
+                                .addOnFailureListener { mesaj("Hata: " + it.message) }
+                        }
+                        .show()
+                } else {
+                    val deger = if (okulda) FieldValue.arrayRemove(p) else FieldValue.arrayUnion(p)
+                    kaydet(hashMapOf("ayarlar.okulIzinli" to deger), adi + (if (okulda) " okul saatinde kapali" else " okul saatinde acik"))
+                }
             }
-            guncel["ayarlar.pin"] = pin
+            .show()
+    }
+
+    private fun uygulamaFiltrele() {
+        val q = aramaAlan.text.toString().trim().lowercase()
+        for ((_, adi, sw) in anahtarlar) {
+            val satir = sw.parent as? View ?: continue
+            satir.visibility = if (q.isEmpty() || adi.lowercase().contains(q)) View.VISIBLE else View.GONE
         }
-        ref.update(guncel)
-            .addOnSuccessListener {
-                pinAlan.setText("")
-                mesaj("Kurallar kaydedildi ve cihaza gonderildi")
-            }
+    }
+
+    // ================= Islemler =================
+
+    private fun kaydet(alanlar: Map<String, Any>, basari: String) {
+        ref.update(alanlar)
+            .addOnSuccessListener { mesaj(basari) }
             .addOnFailureListener { mesaj("Hata: " + it.message) }
     }
 
-    private fun bolum(t: String): TextView {
-        val tv = TextView(this)
-        tv.text = t
-        tv.textSize = 19f
-        tv.setTypeface(null, Typeface.BOLD)
-        tv.setPadding(0, 40, 0, 8)
-        return tv
+    private fun kilitDegistir() {
+        val d = son ?: return
+        val yeni = !Yardim.kilitli(d)
+        kaydet(hashMapOf("ayarlar.kilitli" to yeni), if (yeni) "Cihaz kilitlendi" else "Kilit acildi")
     }
 
-    private fun etiket(t: String): TextView {
-        val tv = TextView(this)
-        tv.text = t
-        tv.textSize = 15f
-        tv.setPadding(0, 16, 0, 4)
-        return tv
+    private fun limitKaydet(dk: Int) {
+        kaydet(hashMapOf("ayarlar.limitDk" to dk.coerceAtLeast(0)), "Limit: " + Yardim.limitYaz(dk))
+    }
+
+    private fun limitDegistir(fark: Int) {
+        val d = son ?: return
+        limitKaydet((Yardim.limit(d) + fark).coerceIn(0, 24 * 60))
+    }
+
+    private fun ekSureVer() {
+        val secenekler = arrayOf("+15 dakika", "+30 dakika", "+1 saat", "Bugunku ek sureyi sifirla")
+        AlertDialog.Builder(this)
+            .setTitle("Bugun icin ek sure")
+            .setItems(secenekler) { _, i ->
+                when (i) {
+                    0 -> ekSureEkle(15)
+                    1 -> ekSureEkle(30)
+                    2 -> ekSureEkle(60)
+                    else -> kaydet(hashMapOf("ayarlar.ekDk" to 0, "ayarlar.ekGun" to Yardim.bugun()), "Ek sure sifirlandi")
+                }
+            }
+            .show()
+    }
+
+    private fun ekSureEkle(dk: Int, istekSil: Boolean = false) {
+        val d = son ?: return
+        val alanlar = hashMapOf<String, Any>(
+            "ayarlar.ekDk" to Yardim.ekDk(d) + dk,
+            "ayarlar.ekGun" to Yardim.bugun(),
+            "ayarlar.kilitli" to false
+        )
+        if (istekSil) alanlar["istek"] = FieldValue.delete()
+        if (Yardim.limit(d) <= 0) {
+            kaydet(alanlar, "Limit yok; ek sure kaydedildi")
+        } else {
+            kaydet(alanlar, "+" + dk + " dk ek sure verildi")
+        }
+    }
+
+    private fun istekCevap(onay: Boolean) {
+        val d = son ?: return
+        val istek = d.get("istek") as? Map<*, *> ?: return
+        if (onay) {
+            ekSureEkle((istek["dk"] as? Number)?.toInt() ?: 15, true)
+        } else {
+            kaydet(hashMapOf("istek" to FieldValue.delete(), "istekRed" to System.currentTimeMillis()), "Istek reddedildi")
+        }
+    }
+
+    private fun saatSec(baslangic: Boolean) {
+        val d = son ?: return
+        val a = Yardim.ayarlar(d)
+        val mevcut = (a[if (baslangic) "yatisBas" else "yatisBit"] as? Number)?.toInt() ?: -1
+        val varsayilan = if (baslangic) 21 * 60 + 30 else 7 * 60
+        val m = if (mevcut >= 0) mevcut else varsayilan
+        TimePickerDialog(this, { _, s, dk ->
+            val deger = s * 60 + dk
+            val digerAnahtar = if (baslangic) "ayarlar.yatisBit" else "ayarlar.yatisBas"
+            val diger = (a[if (baslangic) "yatisBit" else "yatisBas"] as? Number)?.toInt() ?: -1
+            val alanlar = hashMapOf<String, Any>((if (baslangic) "ayarlar.yatisBas" else "ayarlar.yatisBit") to deger)
+            if (diger < 0) alanlar[digerAnahtar] = if (baslangic) 7 * 60 else 21 * 60 + 30
+            kaydet(alanlar, "Uyku saati kaydedildi")
+        }, m / 60, m % 60, true).show()
+    }
+
+    private fun pinDegistir() {
+        val alan = EditText(this)
+        alan.inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        alan.hint = "En az 4 rakam"
+        val kap = LinearLayout(this)
+        kap.setPadding(T.dp(this, 20), 0, T.dp(this, 20), 0)
+        kap.addView(alan, T.genis())
+        AlertDialog.Builder(this)
+            .setTitle("Yeni ebeveyn PIN'i")
+            .setMessage("Cocuk cihazinda ayarlara girmek ve engeli gecici kaldirmak icin kullanilir.")
+            .setView(kap)
+            .setPositiveButton("Kaydet") { _, _ ->
+                val pin = alan.text.toString().trim()
+                if (pin.length < 4) mesaj("PIN en az 4 rakam olmali")
+                else kaydet(hashMapOf("ayarlar.pin" to pin), "PIN cihaza gonderildi")
+            }
+            .setNegativeButton("Iptal", null)
+            .show()
+    }
+
+    private fun canliAc() {
+        canli = true
+        canliBtn.text = "Takibi Durdur"
+        canliBtn.background = T.sekil(T.KIRMIZI, T.dp(this, 14).toFloat())
+        zamanlayici.removeCallbacks(canliUzat)
+        zamanlayici.post(canliUzat)
+        mesaj("Canli takip basladi")
+    }
+
+    private fun canliKapat() {
+        canli = false
+        zamanlayici.removeCallbacks(canliUzat)
+        ref.update("canliBitis", 0L)
+        canliBtn.text = "Canli Takip"
+        canliBtn.background = T.sekil(T.ANA, T.dp(this, 14).toFloat())
+    }
+
+    private fun haritayaGonder(lat: Double, lng: Double, dogruluk: Int) {
+        haritaJs("konum(" + lat + "," + lng + "," + dogruluk + ");")
+    }
+
+    private fun haritaJs(js: String) {
+        if (haritaHazir) harita.evaluateJavascript(js, null) else bekleyenKonum = (bekleyenKonum ?: "") + js
+    }
+
+    private fun telefonuCaldir() {
+        AlertDialog.Builder(this)
+            .setTitle("Telefonu caldir")
+            .setMessage(ad + " cihazi sessizde olsa bile 30 saniye alarm calacak.")
+            .setPositiveButton("Caldir") { _, _ ->
+                kaydet(hashMapOf("caldir" to System.currentTimeMillis()), "Cihaz caliyor (cevrimiciyse)")
+            }
+            .setNegativeButton("Vazgec", null)
+            .show()
+    }
+
+    private fun bolgeEkle(bolgeAdi: String) {
+        val d = son ?: return
+        if (!konumVar) {
+            mesaj("Once cihazin konumu gelmeli")
+            return
+        }
+        val a = Yardim.ayarlar(d)
+        val eski = (a["bolgeler"] as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()
+        val yeni = ArrayList<HashMap<String, Any>>()
+        for (b in eski) {
+            val bAd = b["ad"] as? String ?: continue
+            if (bAd == bolgeAdi) continue
+            yeni.add(hashMapOf("ad" to bAd, "lat" to ((b["lat"] as? Number)?.toDouble() ?: 0.0),
+                "lng" to ((b["lng"] as? Number)?.toDouble() ?: 0.0), "r" to ((b["r"] as? Number)?.toDouble() ?: 200.0)))
+        }
+        yeni.add(hashMapOf("ad" to bolgeAdi, "lat" to sonLat, "lng" to sonLng, "r" to 200.0))
+        AlertDialog.Builder(this)
+            .setTitle(bolgeAdi + " bolgesi")
+            .setMessage(ad + " cihazinin su anki konumu (200 m cevresi) '" + bolgeAdi + "' olarak kaydedilsin mi? Girip cikinca olaylarda gorunur ve bildirim gelir.")
+            .setPositiveButton("Kaydet") { _, _ -> kaydet(hashMapOf("ayarlar.bolgeler" to yeni), bolgeAdi + " kaydedildi") }
+            .setNegativeButton("Vazgec", null)
+            .show()
+    }
+
+    private fun bolgeSil() {
+        val d = son ?: return
+        val eski = (Yardim.ayarlar(d)["bolgeler"] as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()
+        if (eski.isEmpty()) {
+            mesaj("Silinecek bolge yok")
+            return
+        }
+        val adlar = eski.map { (it["ad"] as? String) ?: "?" }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Hangi bolge silinsin?")
+            .setItems(adlar) { _, i ->
+                val kalan = eski.filterIndexed { j, _ -> j != i }
+                kaydet(hashMapOf("ayarlar.bolgeler" to kalan), adlar[i] + " silindi")
+            }
+            .show()
+    }
+
+    private fun okulSaatSec(baslangic: Boolean) {
+        val d = son ?: return
+        val a = Yardim.ayarlar(d)
+        val mevcut = (a[if (baslangic) "okulBas" else "okulBit"] as? Number)?.toInt() ?: -1
+        val m = if (mevcut >= 0) mevcut else if (baslangic) 8 * 60 else 15 * 60
+        TimePickerDialog(this, { _, s, dk ->
+            val deger = s * 60 + dk
+            val diger = (a[if (baslangic) "okulBit" else "okulBas"] as? Number)?.toInt() ?: -1
+            val alanlar = hashMapOf<String, Any>((if (baslangic) "ayarlar.okulBas" else "ayarlar.okulBit") to deger)
+            if (diger < 0) alanlar[if (baslangic) "ayarlar.okulBit" else "ayarlar.okulBas"] = if (baslangic) 15 * 60 else 8 * 60
+            kaydet(alanlar, "Okul saati kaydedildi")
+        }, m / 60, m % 60, true).show()
+    }
+
+    private fun haritadaAc() {
+        if (!konumVar) {
+            mesaj("Henuz konum yok")
+            return
+        }
+        val uri = Uri.parse("geo:" + sonLat + "," + sonLng + "?q=" + sonLat + "," + sonLng + "(" + Uri.encode(ad) + ")")
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, uri))
+        } catch (e: Exception) {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://maps.google.com/?q=" + sonLat + "," + sonLng)))
+        }
+    }
+
+    private fun cihaziCikar() {
+        AlertDialog.Builder(this)
+            .setTitle("Emin misiniz?")
+            .setMessage(ad + " listeden kaldirilir ve verileri silinir. Cocuk cihazindaki uygulama son kurallarla calismaya devam eder.")
+            .setPositiveButton("Cikar") { _, _ -> ref.delete().addOnSuccessListener { finish() } }
+            .setNegativeButton("Vazgec", null)
+            .show()
     }
 
     private fun mesaj(m: String) {
         Toast.makeText(this, m, Toast.LENGTH_SHORT).show()
+    }
+
+    companion object {
+        private const val HARITA_HTML = """<!DOCTYPE html><html><head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>html,body,#h{height:100%;margin:0;border-radius:14px}</style>
+</head><body><div id="h"></div><script>
+var h=L.map('h',{zoomControl:true,attributionControl:true}).setView([39.0,35.0],5);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(h);
+var m=null,c=null,ilk=true;
+var bl=[];
+function bolgeler(a){bl.forEach(function(x){h.removeLayer(x)});bl=[];
+ a.forEach(function(b){bl.push(L.circle([b[0],b[1]],{radius:b[2],color:'#10B981',weight:2,fillOpacity:0.08}).addTo(h))});}
+function konum(lat,lng,acc){
+ if(m==null){m=L.circleMarker([lat,lng],{radius:9,color:'#fff',weight:3,fillColor:'#4F46E5',fillOpacity:1}).addTo(h);
+  c=L.circle([lat,lng],{radius:acc,color:'#4F46E5',weight:1,fillOpacity:0.12}).addTo(h);}
+ else{m.setLatLng([lat,lng]);c.setLatLng([lat,lng]);c.setRadius(acc);}
+ if(ilk){h.setView([lat,lng],16);ilk=false;}else{h.panTo([lat,lng]);}
+}
+</script></body></html>"""
     }
 }

@@ -1,19 +1,24 @@
-// surum: 0.6.0 - M-ONUR Aile Cocuk Kontrol - engel ekrani
+// surum: 0.8.0 - M-ONUR Aile Cocuk Kontrol - engel ekrani (modern, ek sure iste)
 package com.monur.ailekontrol
 
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
-import android.widget.Button
+import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 
 class EngelActivity : AppCompatActivity() {
 
     private lateinit var mesaj: TextView
+    private lateinit var istekBtn: TextView
+    private lateinit var istekDurum: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -21,40 +26,51 @@ class EngelActivity : AppCompatActivity() {
         val kok = LinearLayout(this)
         kok.orientation = LinearLayout.VERTICAL
         kok.gravity = Gravity.CENTER
-        kok.setPadding(64, 64, 64, 64)
-        kok.setBackgroundColor(Color.parseColor("#1E3A5F"))
+        val p = T.dp(this, 32)
+        kok.setPadding(p, p, p, p)
+        kok.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(T.ANA_KOYU, Color.parseColor("#1E1B4B")))
 
-        val baslik = TextView(this)
-        baslik.text = "AILE COCUK KONTROL"
-        baslik.textSize = 20f
-        baslik.setTextColor(Color.parseColor("#FFB347"))
+        val ikon = T.yazi(this, "🔒", 64f, Color.WHITE)
+        ikon.gravity = Gravity.CENTER
+        kok.addView(ikon, T.genis(T.dp(this, 12)))
+
+        val baslik = T.yazi(this, "Mola zamani", 26f, Color.WHITE, true)
         baslik.gravity = Gravity.CENTER
+        kok.addView(baslik, T.genis(T.dp(this, 10)))
 
-        mesaj = TextView(this)
-        mesaj.textSize = 22f
-        mesaj.setTextColor(Color.WHITE)
+        mesaj = T.yazi(this, "", 17f, Color.parseColor("#C7D2FE"))
         mesaj.gravity = Gravity.CENTER
-        mesaj.setPadding(0, 48, 0, 48)
-        mesaj.text = intent.getStringExtra("sebep") ?: "Bu uygulama su an kullanilamaz."
+        kok.addView(mesaj, T.genis(T.dp(this, 36)))
 
-        val ev = Button(this)
-        ev.text = "Ana Ekrana Don"
-        ev.setOnClickListener { eveDon() }
+        kok.addView(T.buton(this, "Ana Ekrana Don", Color.WHITE, T.ANA_KOYU) { eveDon() }, T.genis(T.dp(this, 12)))
 
-        val ebeveyn = Button(this)
-        ebeveyn.text = "Ebeveyn: 15 dk izin ver"
+        istekBtn = T.buton(this, "Ek Sure Iste", T.ANA) { ekSureIste(this) { durumYaz() } }
+        kok.addView(istekBtn, T.genis(T.dp(this, 12)))
+
+        istekDurum = T.yazi(this, "", 14f, Color.parseColor("#FDE68A"), true)
+        istekDurum.gravity = Gravity.CENTER
+        kok.addView(istekDurum, T.genis(T.dp(this, 24)))
+
+        val ebeveyn = T.yazi(this, "Ebeveyn: PIN ile 15 dk izin ver", 14f, Color.parseColor("#A5B4FC"))
+        ebeveyn.gravity = Gravity.CENTER
+        ebeveyn.setPadding(0, T.dp(this, 8), 0, T.dp(this, 8))
         ebeveyn.setOnClickListener {
+            if (Ayarlar.pin(this).isEmpty()) return@setOnClickListener
             pinSor(this) {
                 Ayarlar.geciciIzinVer(this, 15)
                 finish()
             }
         }
+        kok.addView(ebeveyn, T.genis())
 
-        kok.addView(baslik)
-        kok.addView(mesaj)
-        kok.addView(ev)
-        kok.addView(ebeveyn)
+        ViewCompat.setOnApplyWindowInsetsListener(kok) { v, insets ->
+            val sb = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            v.setPadding(p, p + sb.top, p, p + sb.bottom)
+            insets
+        }
         setContentView(kok)
+        window.statusBarColor = T.ANA_KOYU
+        sebepYaz()
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -66,7 +82,27 @@ class EngelActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        mesaj.text = intent.getStringExtra("sebep") ?: mesaj.text
+        sebepYaz()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        durumYaz()
+    }
+
+    private fun sebepYaz() {
+        val sebep = intent.getStringExtra("sebep") ?: "Bu uygulama su an kullanilamaz."
+        mesaj.text = sebep
+        // Ayarlar korumasinda ek sure istemek anlamsiz
+        istekBtn.visibility = if (sebep.startsWith("Ayarlar") || !Ayarlar.bagli(this)) View.GONE else View.VISIBLE
+    }
+
+    private fun durumYaz() {
+        val t = Ayarlar.istekZamani(this)
+        istekDurum.text = if (t > 0 && System.currentTimeMillis() - t < 60 * 60000L)
+            "Istegin ebeveynine iletildi, cevap bekleniyor."
+        else
+            ""
     }
 
     private fun eveDon() {

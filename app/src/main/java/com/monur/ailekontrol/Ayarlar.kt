@@ -1,4 +1,4 @@
-// surum: 0.7.0 - M-ONUR Aile Cocuk Kontrol - ayarlar, PIN ve aile baglantisi
+// surum: 0.9.0 - M-ONUR Aile Cocuk Kontrol - ayarlar (ek sure, istek siniri, okul, bolgeler, uygulama limiti)
 package com.monur.ailekontrol
 
 import android.content.Context
@@ -54,6 +54,95 @@ object Ayarlar {
 
     fun sonKonumIstegi(c: Context): Long = sp(c).getLong("son_konum_istegi", 0L)
     fun sonKonumIstegiKaydet(c: Context, t: Long) = sp(c).edit().putLong("son_konum_istegi", t).apply()
+
+    // Ebeveynin verdigi bugune ozel ek sure
+    fun bugunKod(): Int = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date()).toInt()
+    fun ekKaydet(c: Context, dk: Int, gun: Int) = sp(c).edit().putInt("ek_dk", dk).putInt("ek_gun", gun).apply()
+    fun ekDk(c: Context): Int = if (sp(c).getInt("ek_gun", 0) == bugunKod()) sp(c).getInt("ek_dk", 0) else 0
+
+    // Hafta sonu limiti (-1 = hafta ici ile ayni)
+    fun limitHs(c: Context): Int = sp(c).getInt("limit_hs", -1)
+    fun limitHsKaydet(c: Context, dk: Int) = sp(c).edit().putInt("limit_hs", dk).apply()
+
+    fun haftaSonu(): Boolean {
+        val g = java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK)
+        return g == java.util.Calendar.SATURDAY || g == java.util.Calendar.SUNDAY
+    }
+
+    // Bugun gecerli temel limit (0 = limitsiz)
+    fun bugunkuLimitDk(c: Context): Int {
+        val hs = limitHs(c)
+        return if (haftaSonu() && hs >= 0) hs else gunlukLimitDk(c)
+    }
+
+    // Limit + bugunku ek sure (0 = limitsiz)
+    fun etkinLimitDk(c: Context): Int {
+        val l = bugunkuLimitDk(c)
+        return if (l > 0) l + ekDk(c) else 0
+    }
+
+    // Ek sure istegi sinirlari
+    fun istekMaks(c: Context): Int = sp(c).getInt("istek_maks", 3)
+    fun istekAra(c: Context): Int = sp(c).getInt("istek_ara", 30)
+    fun istekSinirKaydet(c: Context, maks: Int, ara: Int) =
+        sp(c).edit().putInt("istek_maks", maks).putInt("istek_ara", ara).apply()
+    fun istekSayisiBugun(c: Context): Int =
+        if (sp(c).getInt("istek_gun", 0) == bugunKod()) sp(c).getInt("istek_sayi", 0) else 0
+    fun istekSay(c: Context) =
+        sp(c).edit().putInt("istek_gun", bugunKod()).putInt("istek_sayi", istekSayisiBugun(c) + 1)
+            .putLong("son_istek", System.currentTimeMillis()).apply()
+    fun sonIstek(c: Context): Long = sp(c).getLong("son_istek", 0L)
+
+    // Okul saati (hafta ici), gunun dakikasi, -1 = kapali
+    fun okulBas(c: Context): Int = sp(c).getInt("okul_bas", -1)
+    fun okulBit(c: Context): Int = sp(c).getInt("okul_bit", -1)
+    fun okulKaydet(c: Context, bas: Int, bit: Int) = sp(c).edit().putInt("okul_bas", bas).putInt("okul_bit", bit).apply()
+    fun okulIzinli(c: Context): Set<String> = sp(c).getStringSet("okul_izinli", emptySet()) ?: emptySet()
+    fun okulIzinliKaydet(c: Context, s: Set<String>) = sp(c).edit().putStringSet("okul_izinli", HashSet(s)).apply()
+
+    // Uygulama bazinda gunluk limit: paket -> dakika (JSON)
+    fun uygLimit(c: Context): Map<String, Int> {
+        val m = HashMap<String, Int>()
+        try {
+            val j = org.json.JSONObject(sp(c).getString("uyg_limit", "{}") ?: "{}")
+            for (k in j.keys()) m[k] = j.getInt(k)
+        } catch (e: Exception) {
+        }
+        return m
+    }
+    fun uygLimitKaydet(c: Context, m: Map<String, Int>) {
+        val j = org.json.JSONObject()
+        for ((k, v) in m) j.put(k, v)
+        sp(c).edit().putString("uyg_limit", j.toString()).apply()
+    }
+
+    // Yeni uygulama onayi
+    fun yeniOnay(c: Context): Boolean = sp(c).getBoolean("yeni_onay", false)
+    fun yeniOnayKaydet(c: Context, b: Boolean) = sp(c).edit().putBoolean("yeni_onay", b).apply()
+    fun bilinenUygulamalar(c: Context): Set<String> = sp(c).getStringSet("bilinen_uyg", emptySet()) ?: emptySet()
+    fun bilinenKaydet(c: Context, s: Set<String>) = sp(c).edit().putStringSet("bilinen_uyg", HashSet(s)).apply()
+
+    // Guvenli bolgeler (JSON dizi: ad, lat, lng, r)
+    fun bolgelerJson(c: Context): String = sp(c).getString("bolgeler", "[]") ?: "[]"
+    fun bolgelerKaydet(c: Context, json: String) = sp(c).edit().putString("bolgeler", json).apply()
+    fun bolgeDurum(c: Context): String = sp(c).getString("bolge_durum", "?") ?: "?"
+    fun bolgeDurumKaydet(c: Context, ad: String) = sp(c).edit().putString("bolge_durum", ad).apply()
+
+    // Telefonu caldir
+    fun sonCaldir(c: Context): Long = sp(c).getLong("son_caldir", 0L)
+    fun sonCaldirKaydet(c: Context, t: Long) = sp(c).edit().putLong("son_caldir", t).apply()
+
+    // Olay gecmisi (JSON dizi: t, m) - son 30
+    fun olaylarJson(c: Context): String = sp(c).getString("olaylar", "[]") ?: "[]"
+    fun olaylarKaydet(c: Context, json: String) = sp(c).edit().putString("olaylar", json).apply()
+
+    // Canli takip (ebeveyn haritayi acikken)
+    fun canliBitis(c: Context): Long = sp(c).getLong("canli_bitis", 0L)
+    fun canliBitisKaydet(c: Context, t: Long) = sp(c).edit().putLong("canli_bitis", t).apply()
+
+    // Ek sure istegi
+    fun istekZamani(c: Context): Long = sp(c).getLong("istek_zaman", 0L)
+    fun istekZamaniKaydet(c: Context, t: Long) = sp(c).edit().putLong("istek_zaman", t).apply()
 }
 
 fun pinSor(a: AppCompatActivity, basarili: () -> Unit) {

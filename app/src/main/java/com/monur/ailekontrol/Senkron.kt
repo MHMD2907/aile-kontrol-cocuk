@@ -1,4 +1,4 @@
-// surum: 0.7.0 - M-ONUR Aile Cocuk Kontrol - bulut senkronizasyonu
+// surum: 0.9.0 - M-ONUR Aile Cocuk Kontrol - bulut senkronizasyonu (istek siniri, bolgeler, olaylar, gecmis)
 package com.monur.ailekontrol
 
 import android.Manifest
@@ -6,13 +6,18 @@ import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.location.Location
+import android.os.BatteryManager
 import android.os.Build
 import androidx.core.content.ContextCompat
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.SetOptions
+import org.json.JSONArray
+import org.json.JSONObject
 import java.util.Calendar
 
 object Senkron {
@@ -80,6 +85,101 @@ object Senkron {
         (ham["engelli"] as? List<*>)?.let { l -> Ayarlar.engelliKaydet(c, l.filterIsInstance<String>().toSet()) }
         (ham["kilitli"] as? Boolean)?.let { Ayarlar.kilitliKaydet(c, it) }
         (ham["pin"] as? String)?.let { if (it.length >= 4) Ayarlar.pinKaydet(c, it) }
+        val ekDk = (ham["ekDk"] as? Number)?.toInt()
+        val ekGun = (ham["ekGun"] as? Number)?.toInt()
+        if (ekDk != null && ekGun != null) Ayarlar.ekKaydet(c, ekDk, ekGun)
+        (ham["limitHs"] as? Number)?.let { Ayarlar.limitHsKaydet(c, it.toInt()) }
+        Ayarlar.istekSinirKaydet(
+            c,
+            (ham["istekMaks"] as? Number)?.toInt() ?: Ayarlar.istekMaks(c),
+            (ham["istekAra"] as? Number)?.toInt() ?: Ayarlar.istekAra(c)
+        )
+        val okBas = (ham["okulBas"] as? Number)?.toInt()
+        val okBit = (ham["okulBit"] as? Number)?.toInt()
+        if (okBas != null && okBit != null) Ayarlar.okulKaydet(c, okBas, okBit)
+        (ham["okulIzinli"] as? List<*>)?.let { l -> Ayarlar.okulIzinliKaydet(c, l.filterIsInstance<String>().toSet()) }
+        (ham["uygLimit"] as? Map<*, *>)?.let { m ->
+            val sonuc = HashMap<String, Int>()
+            for ((k, v) in m) {
+                val dk = (v as? Number)?.toInt() ?: continue
+                if (k is String && dk > 0) sonuc[k] = dk
+            }
+            Ayarlar.uygLimitKaydet(c, sonuc)
+        }
+        (ham["yeniOnay"] as? Boolean)?.let { Ayarlar.yeniOnayKaydet(c, it) }
+        (ham["bolgeler"] as? List<*>)?.let { l ->
+            val j = JSONArray()
+            for (b in l) {
+                val m = b as? Map<*, *> ?: continue
+                val o = JSONObject()
+                o.put("ad", m["ad"] as? String ?: "Bolge")
+                o.put("lat", (m["lat"] as? Number)?.toDouble() ?: continue)
+                o.put("lng", (m["lng"] as? Number)?.toDouble() ?: continue)
+                o.put("r", (m["r"] as? Number)?.toDouble() ?: 200.0)
+                j.put(o)
+            }
+            Ayarlar.bolgelerKaydet(c, j.toString())
+        }
+        Ayarlar.canliBitisKaydet(c, d.getLong("canliBitis") ?: 0L)
+        if (d.get("istek") == null) Ayarlar.istekZamaniKaydet(c, 0L)
+    }
+
+    // Ek sure istegi; sinirlara takilirsa aciklama doner
+    fun istekEngeli(c: Context): String? {
+        if (!Ayarlar.bagli(c)) return "Cihaz aileye bagli degil."
+        val maks = Ayarlar.istekMaks(c)
+        if (maks <= 0) return "Ek sure istegi ebeveynin tarafindan kapatildi."
+        val bekleyen = Ayarlar.istekZamani(c)
+        if (bekleyen > 0 && System.currentTimeMillis() - bekleyen < 60 * 60000L) return "Onceki istegin hala cevap bekliyor."
+        if (Ayarlar.istekSayisiBugun(c) >= maks) return "Bugunku istek hakkin bitti (" + maks + " istek)."
+        val gecen = (System.currentTimeMillis() - Ayarlar.sonIstek(c)) / 60000
+        val ara = Ayarlar.istekAra(c)
+        if (gecen < ara) return "Tekrar istemek icin " + (ara - gecen) + " dk beklemelisin."
+        return null
+    }
+
+    fun istekGonder(c: Context, dk: Int, sonuc: (Boolean, String) -> Unit) {
+        val engel = istekEngeli(c)
+        if (engel != null) {
+            sonuc(false, engel)
+            return
+        }
+        Bulut.girisYap(c, {
+            val simdi = System.currentTimeMillis()
+            cihazRef(c).set(hashMapOf("istek" to hashMapOf("dk" to dk, "zaman" to simdi)), SetOptions.merge())
+                .addOnSuccessListener {
+                    Ayarlar.istekZamaniKaydet(c, simdi)
+                    Ayarlar.istekSay(c)
+                    olayEkle(c, dk.toString() + " dk ek sure istedi")
+                    sonuc(true, "Istegin ebeveynine gonderildi")
+                }
+                .addOnFailureListener { sonuc(false, "Gonderilemedi, internet baglantisini kontrol et") }
+        }, { sonuc(false, "Gonderilemedi, internet baglantisini kontrol et") })
+    }
+
+    // Olay gecmisi: son 30 olay buluta yazilir
+    fun olayEkle(c: Context, metin: String) {
+        val eski = try {
+            JSONArray(Ayarlar.olaylarJson(c))
+        } catch (e: Exception) {
+            JSONArray()
+        }
+        val yeni = JSONArray()
+        val o = JSONObject()
+        o.put("t", System.currentTimeMillis())
+        o.put("m", metin)
+        yeni.put(o)
+        for (i in 0 until minOf(eski.length(), 29)) yeni.put(eski.getJSONObject(i))
+        Ayarlar.olaylarKaydet(c, yeni.toString())
+        if (!Ayarlar.bagli(c)) return
+        val liste = ArrayList<HashMap<String, Any>>()
+        for (i in 0 until yeni.length()) {
+            val x = yeni.getJSONObject(i)
+            liste.add(hashMapOf<String, Any>("t" to x.getLong("t"), "m" to x.getString("m")))
+        }
+        Bulut.girisYap(c, {
+            cihazRef(c).set(hashMapOf("olaylar" to liste), SetOptions.merge())
+        })
     }
 
     @Suppress("DEPRECATION")
@@ -105,30 +205,80 @@ object Senkron {
             if (u.packageName == c.packageName || u.packageName == ana) continue
             toplam += u.totalTimeInForeground
             if (u.totalTimeInForeground >= 60000 && liste.size < 20) {
-                liste.add(hashMapOf<String, Any>("ad" to etiket(c, u.packageName), "dk" to u.totalTimeInForeground / 60000))
+                liste.add(
+                    hashMapOf<String, Any>(
+                        "ad" to etiket(c, u.packageName),
+                        "p" to u.packageName,
+                        "dk" to u.totalTimeInForeground / 60000
+                    )
+                )
             }
         }
         val veri = hashMapOf<String, Any>(
             "sonGorulme" to System.currentTimeMillis(),
             "bugunDk" to toplam / 60000,
             "kullanim" to liste,
-            "surum" to BuildConfig.VERSION_CODE
+            "surum" to BuildConfig.VERSION_CODE,
+            "izinler" to Izinler.ozet(c),
+            "gunluk" to hashMapOf(Ayarlar.bugunKod().toString() to toplam / 60000),
+            "bolge" to Ayarlar.bolgeDurum(c)
         )
+        try {
+            val bm = c.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+            veri["pil"] = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+            veri["sarj"] = bm.isCharging
+        } catch (e: Exception) {
+        }
         cihazRef(c).set(veri, SetOptions.merge())
     }
 
     @Suppress("DEPRECATION")
-    fun uygulamaListesiGonder(c: Context) {
-        if (!Ayarlar.bagli(c)) return
+    fun launcherUygulamalari(c: Context): List<Pair<String, String>> {
         val pm = c.packageManager
         val ana = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val liste = pm.queryIntentActivities(ana, 0)
+        return pm.queryIntentActivities(ana, 0)
             .map { Pair(it.activityInfo.packageName, it.loadLabel(pm).toString()) }
             .distinctBy { it.first }
             .filter { it.first != c.packageName }
             .sortedBy { it.second.lowercase() }
-            .map { hashMapOf("p" to it.first, "ad" to it.second) }
+    }
+
+    fun uygulamaListesiGonder(c: Context) {
+        if (!Ayarlar.bagli(c)) return
+        val liste = launcherUygulamalari(c).map { hashMapOf("p" to it.first, "ad" to it.second) }
         cihazRef(c).set(hashMapOf("uygulamalar" to liste), SetOptions.merge())
+    }
+
+    // Yeni yuklenen uygulamalari bul; onay aciksa engelle ve ebeveyne bildir
+    fun yeniUygulamaKontrol(c: Context) {
+        val simdiki = launcherUygulamalari(c)
+        val paketler = simdiki.map { it.first }.toSet()
+        val bilinen = Ayarlar.bilinenUygulamalar(c)
+        Ayarlar.bilinenKaydet(c, paketler)
+        if (bilinen.isEmpty()) return
+        val yeniler = simdiki.filter { !bilinen.contains(it.first) }
+        if (yeniler.isEmpty()) return
+        if (!Ayarlar.bagli(c)) return
+        uygulamaListesiGonder(c)
+        for ((p, ad) in yeniler) {
+            if (Ayarlar.yeniOnay(c)) {
+                Ayarlar.engelliKaydet(c, Ayarlar.engelliler(c) + p)
+                Bulut.girisYap(c, {
+                    cihazRef(c).update(
+                        mapOf<String, Any>(
+                            "ayarlar.engelli" to FieldValue.arrayUnion(p),
+                            "yeniler" to FieldValue.arrayUnion(p)
+                        )
+                    )
+                })
+                olayEkle(c, "Yeni uygulama yuklendi: " + ad + " (onay bekliyor)")
+            } else {
+                Bulut.girisYap(c, {
+                    cihazRef(c).update("yeniler", FieldValue.arrayUnion(p))
+                })
+                olayEkle(c, "Yeni uygulama yuklendi: " + ad)
+            }
+        }
     }
 
     fun konumGonder(c: Context) {
@@ -148,14 +298,41 @@ object Senkron {
                             "zaman" to System.currentTimeMillis()
                         )
                         cihazRef(c).set(hashMapOf("konum" to konum), SetOptions.merge())
+                        bolgeKontrol(c, l)
                     }
                 }
         } catch (e: SecurityException) {
         }
     }
 
+    // Ev / okul gibi bolgelere giris-cikis
+    private fun bolgeKontrol(c: Context, l: Location) {
+        if (l.accuracy > 150f) return
+        val bolgeler = try {
+            JSONArray(Ayarlar.bolgelerJson(c))
+        } catch (e: Exception) {
+            JSONArray()
+        }
+        var icinde = ""
+        val sonuc = FloatArray(1)
+        for (i in 0 until bolgeler.length()) {
+            val b = bolgeler.getJSONObject(i)
+            Location.distanceBetween(l.latitude, l.longitude, b.getDouble("lat"), b.getDouble("lng"), sonuc)
+            if (sonuc[0] <= b.optDouble("r", 200.0)) {
+                icinde = b.optString("ad", "Bolge")
+                break
+            }
+        }
+        val onceki = Ayarlar.bolgeDurum(c)
+        if (onceki == icinde) return
+        Ayarlar.bolgeDurumKaydet(c, icinde)
+        if (onceki == "?") return
+        if (onceki.isNotEmpty()) olayEkle(c, onceki + " bolgesinden cikti")
+        if (icinde.isNotEmpty()) olayEkle(c, icinde + " bolgesine vardi")
+    }
+
     @Suppress("DEPRECATION")
-    private fun etiket(c: Context, pkg: String): String = try {
+    fun etiket(c: Context, pkg: String): String = try {
         c.packageManager.getApplicationLabel(c.packageManager.getApplicationInfo(pkg, 0)).toString()
     } catch (e: Exception) {
         pkg
