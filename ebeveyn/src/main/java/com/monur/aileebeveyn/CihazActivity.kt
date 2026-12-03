@@ -1,4 +1,4 @@
-// surum: 0.4.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
+// surum: 0.5.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
 package com.monur.aileebeveyn
 
 import android.annotation.SuppressLint
@@ -59,6 +59,8 @@ class CihazActivity : AppCompatActivity() {
     private lateinit var haritaAcBtn: TextView
     private lateinit var haritaBolum: LinearLayout
     private lateinit var kullanimAcBtn: TextView
+    private lateinit var kurallarAcBtn: TextView
+    private lateinit var kurallarKutu: LinearLayout
     private var canli = false
     private var sonLat = 0.0
     private var sonLng = 0.0
@@ -97,6 +99,8 @@ class CihazActivity : AppCompatActivity() {
     private lateinit var okulDurum: TextView
     private lateinit var yeniOnaySw: SwitchCompat
     private var yeniOnayGuncelleniyor = false
+    private lateinit var filtreSw: SwitchCompat
+    private var filtreGuncelleniyor = false
     private lateinit var kisitliBtn: TextView
     private lateinit var kisitliKutu: LinearLayout
     private lateinit var tumBtn: TextView
@@ -185,8 +189,26 @@ class CihazActivity : AppCompatActivity() {
         kilitBtn = T.buton(this, "Kilitle", T.KIRMIZI) { kilitDegistir() }
         satir.addView(kilitBtn, T.agirlik(0, T.dp(this, 6)))
         satir.addView(T.ikinci(this, "Ek Süre Ver") { ekSureVer() }, T.agirlik(T.dp(this, 6), 0))
-        k.addView(satir, T.genis())
+        k.addView(satir, T.genis(T.dp(this, 8)))
+        k.addView(T.ikinci(this, "İsim Değiştir") { isimDegistir() }, T.genis())
         return k
+    }
+
+    private fun isimDegistir() {
+        val alan = EditText(this)
+        alan.setText(ad)
+        val kap = LinearLayout(this)
+        kap.setPadding(T.dp(this, 20), 0, T.dp(this, 20), 0)
+        kap.addView(alan, T.genis())
+        AlertDialog.Builder(this)
+            .setTitle("Cihaz ismi")
+            .setView(kap)
+            .setPositiveButton("Kaydet") { _, _ ->
+                val yeni = alan.text.toString().trim()
+                if (yeni.isNotEmpty()) kaydet(hashMapOf("ad" to yeni), "İsim değiştirildi")
+            }
+            .setNegativeButton("İptal", null)
+            .show()
     }
 
     private fun istekKartiKur(): LinearLayout {
@@ -333,10 +355,20 @@ class CihazActivity : AppCompatActivity() {
 
     private fun kurallarKarti(): View {
         val k = T.kart(this)
+        kurallarAcBtn = T.ikinci(this, "Kuralları Göster  \u25be") {
+            val acik = kurallarKutu.visibility == View.VISIBLE
+            kurallarKutu.visibility = if (acik) View.GONE else View.VISIBLE
+            kurallarAcBtn.text = if (acik) "Kuralları Göster  \u25be" else "Kuralları Gizle  \u25b4"
+        }
         k.addView(T.bolumBaslik(this, "Kurallar"))
+        k.addView(kurallarAcBtn, T.genis(T.dp(this, 8)))
+        val kr = LinearLayout(this)
+        kr.orientation = LinearLayout.VERTICAL
+        kr.visibility = View.GONE
+        kurallarKutu = kr
 
         // Gunluk limit
-        k.addView(T.yazi(this, "Günlük ekran süresi", 14f, T.SOLUK))
+        kr.addView(T.yazi(this, "Günlük ekran süresi", 14f, T.SOLUK))
         val limitSatir = LinearLayout(this)
         limitSatir.orientation = LinearLayout.HORIZONTAL
         limitSatir.gravity = Gravity.CENTER_VERTICAL
@@ -348,7 +380,7 @@ class CihazActivity : AppCompatActivity() {
         limitSatir.addView(eksi, LinearLayout.LayoutParams(T.dp(this, 72), LinearLayout.LayoutParams.WRAP_CONTENT))
         limitSatir.addView(limitYazi, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         limitSatir.addView(arti, LinearLayout.LayoutParams(T.dp(this, 72), LinearLayout.LayoutParams.WRAP_CONTENT))
-        k.addView(limitSatir, T.genis())
+        kr.addView(limitSatir, T.genis())
 
         val hazir = LinearLayout(this)
         hazir.orientation = LinearLayout.HORIZONTAL
@@ -365,17 +397,17 @@ class CihazActivity : AppCompatActivity() {
         val yatay = HorizontalScrollView(this)
         yatay.isHorizontalScrollBarEnabled = false
         yatay.addView(hazir)
-        k.addView(yatay, T.genis(T.dp(this, 14)))
+        kr.addView(yatay, T.genis(T.dp(this, 14)))
 
         // Hafta sonu
         hsYazi = T.yazi(this, "Hafta sonu: hafta içi ile aynı", 14f, T.SOLUK)
-        k.addView(hsYazi)
-        k.addView(cipSatiri(listOf(Pair("Aynı", -1), Pair("2 sa", 120), Pair("3 sa", 180), Pair("4 sa", 240), Pair("5 sa", 300), Pair("Limitsiz", 0))) { dk ->
+        kr.addView(hsYazi)
+        kr.addView(cipSatiri(listOf(Pair("Aynı", -1), Pair("2 sa", 120), Pair("3 sa", 180), Pair("4 sa", 240), Pair("5 sa", 300), Pair("Limitsiz", 0))) { dk ->
             kaydet(hashMapOf("ayarlar.limitHs" to dk), "Hafta sonu: " + (if (dk < 0) "hafta ici ile ayni" else Yardim.limitYaz(dk)))
         }, T.genis(T.dp(this, 18)))
 
         // Uyku saati
-        k.addView(T.yazi(this, "Uyku saati (bu saatlerde cihaz kapalı)", 14f, T.SOLUK))
+        kr.addView(T.yazi(this, "Uyku saati (bu saatlerde cihaz kapalı)", 14f, T.SOLUK))
         val uyku = LinearLayout(this)
         uyku.orientation = LinearLayout.HORIZONTAL
         uyku.setPadding(0, T.dp(this, 6), 0, T.dp(this, 4))
@@ -383,19 +415,19 @@ class CihazActivity : AppCompatActivity() {
         uykuBitBtn = T.ikinci(this, "Bitiş") { saatSec(false) }
         uyku.addView(uykuBasBtn, T.agirlik(0, T.dp(this, 6)))
         uyku.addView(uykuBitBtn, T.agirlik(T.dp(this, 6), 0))
-        k.addView(uyku, T.genis())
+        kr.addView(uyku, T.genis())
         uykuDurum = T.yazi(this, "", 13f, T.SOLUK)
         uykuDurum.setPadding(0, T.dp(this, 4), 0, 0)
-        k.addView(uykuDurum)
+        kr.addView(uykuDurum)
         val kapat = T.yazi(this, "Uyku saatini kapat", 14f, T.KIRMIZI, true)
         kapat.setPadding(0, T.dp(this, 8), 0, T.dp(this, 18))
         kapat.setOnClickListener {
             kaydet(hashMapOf("ayarlar.yatisBas" to -1, "ayarlar.yatisBit" to -1), "Uyku saati kapatildi")
         }
-        k.addView(kapat)
+        kr.addView(kapat)
 
         // Okul saati
-        k.addView(T.yazi(this, "Okul saati (hafta ici, sadece izin verdiginiz uygulamalar acik)", 14f, T.SOLUK))
+        kr.addView(T.yazi(this, "Okul saati (hafta ici, sadece izin verdiginiz uygulamalar acik)", 14f, T.SOLUK))
         val okul = LinearLayout(this)
         okul.orientation = LinearLayout.HORIZONTAL
         okul.setPadding(0, T.dp(this, 6), 0, T.dp(this, 4))
@@ -403,24 +435,24 @@ class CihazActivity : AppCompatActivity() {
         okulBitBtn = T.ikinci(this, "Bitiş") { okulSaatSec(false) }
         okul.addView(okulBasBtn, T.agirlik(0, T.dp(this, 6)))
         okul.addView(okulBitBtn, T.agirlik(T.dp(this, 6), 0))
-        k.addView(okul, T.genis())
+        kr.addView(okul, T.genis())
         okulDurum = T.yazi(this, "", 13f, T.SOLUK)
         okulDurum.setPadding(0, T.dp(this, 4), 0, 0)
-        k.addView(okulDurum)
+        kr.addView(okulDurum)
         val okulKapat = T.yazi(this, "Okul saatini kapat", 14f, T.KIRMIZI, true)
         okulKapat.setPadding(0, T.dp(this, 8), 0, T.dp(this, 18))
         okulKapat.setOnClickListener {
             kaydet(hashMapOf("ayarlar.okulBas" to -1, "ayarlar.okulBit" to -1), "Okul saati kapatildi")
         }
-        k.addView(okulKapat)
+        kr.addView(okulKapat)
 
         // Ek sure istekleri
         istekSinirYazi = T.yazi(this, "Ek sure istekleri", 14f, T.SOLUK)
-        k.addView(istekSinirYazi)
-        k.addView(cipSatiri(listOf(Pair("Kapali", 0), Pair("Gunde 1", 1), Pair("Gunde 2", 2), Pair("Gunde 3", 3), Pair("Gunde 5", 5))) { n ->
+        kr.addView(istekSinirYazi)
+        kr.addView(cipSatiri(listOf(Pair("Kapali", 0), Pair("Gunde 1", 1), Pair("Gunde 2", 2), Pair("Gunde 3", 3), Pair("Gunde 5", 5))) { n ->
             kaydet(hashMapOf("ayarlar.istekMaks" to n), if (n == 0) "Ek sure istegi kapatildi" else "Gunde en fazla " + n + " istek")
         }, T.genis(T.dp(this, 6)))
-        k.addView(cipSatiri(listOf(Pair("Arada 15 dk", 15), Pair("Arada 30 dk", 30), Pair("Arada 1 sa", 60), Pair("Arada 2 sa", 120))) { dk ->
+        kr.addView(cipSatiri(listOf(Pair("Arada 15 dk", 15), Pair("Arada 30 dk", 30), Pair("Arada 1 sa", 60), Pair("Arada 2 sa", 120))) { dk ->
             kaydet(hashMapOf("ayarlar.istekAra" to dk), "Iki istek arasi en az " + dk + " dk")
         }, T.genis(T.dp(this, 18)))
 
@@ -439,14 +471,31 @@ class CihazActivity : AppCompatActivity() {
             kaydet(hashMapOf("ayarlar.yeniOnay" to acik), if (acik) "Yeni uygulamalar onayinizi bekleyecek" else "Yeni uygulama onayi kapatildi")
         }
         yeniSatir.addView(yeniOnaySw)
-        k.addView(yeniSatir, T.genis(T.dp(this, 18)))
+        kr.addView(yeniSatir, T.genis(T.dp(this, 18)))
+
+        // Icerik filtresi (DNS)
+        val filtreSatir = LinearLayout(this)
+        filtreSatir.orientation = LinearLayout.HORIZONTAL
+        filtreSatir.gravity = Gravity.CENTER_VERTICAL
+        val filtreMetin = LinearLayout(this)
+        filtreMetin.orientation = LinearLayout.VERTICAL
+        filtreMetin.addView(T.yazi(this, "İçerik filtresi", 15f, T.YAZI, true))
+        filtreMetin.addView(T.yazi(this, "Zararlı ve yetişkin siteleri tüm tarayıcılarda engeller. Çocuk cihazında bir kez VPN izni ister.", 13f, T.SOLUK))
+        filtreSatir.addView(filtreMetin, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        filtreSw = SwitchCompat(this)
+        filtreSw.setOnCheckedChangeListener { _, acik ->
+            if (filtreGuncelleniyor) return@setOnCheckedChangeListener
+            kaydet(hashMapOf("ayarlar.filtre" to acik), if (acik) "İçerik filtresi açıldı (çocuk cihazında izin verilmeli)" else "İçerik filtresi kapatıldı")
+        }
+        filtreSatir.addView(filtreSw)
+        kr.addView(filtreSatir, T.genis(T.dp(this, 18)))
 
         // PIN
-        k.addView(T.yazi(this, "Çocuk cihazındaki ebeveyn şifresi", 14f, T.SOLUK))
+        kr.addView(T.yazi(this, "Çocuk cihazındaki ebeveyn şifresi", 14f, T.SOLUK))
         val pin = T.ikinci(this, "PIN Değiştir") { pinDegistir() }
         val plp = T.genis()
         plp.topMargin = T.dp(this, 6)
-        k.addView(pin, plp)
+        kr.addView(pin, plp)
         return k
     }
 
@@ -615,6 +664,9 @@ class CihazActivity : AppCompatActivity() {
         yeniOnayGuncelleniyor = true
         yeniOnaySw.isChecked = a["yeniOnay"] as? Boolean ?: false
         yeniOnayGuncelleniyor = false
+        filtreGuncelleniyor = true
+        filtreSw.isChecked = a["filtre"] as? Boolean ?: false
+        filtreGuncelleniyor = false
 
         // Bolgeler
         val bolgeler = (a["bolgeler"] as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()
@@ -646,15 +698,22 @@ class CihazActivity : AppCompatActivity() {
         val gunAdi = java.text.SimpleDateFormat("EEE", java.util.Locale("tr"))
         val cal = java.util.Calendar.getInstance()
         cal.add(java.util.Calendar.DAY_OF_YEAR, -6)
-        val gunler = ArrayList<Pair<String, Long>>()
+        val tamTarih = java.text.SimpleDateFormat("d MMMM EEEE", java.util.Locale("tr"))
+        val gunler = ArrayList<Triple<String, Long, String>>()
+        val tarihler = ArrayList<String>()
         for (i in 0 until 7) {
             val anahtar = bicim.format(cal.time)
-            gunler.add(Pair(gunAdi.format(cal.time), (gunluk?.get(anahtar) as? Number)?.toLong() ?: 0L))
+            gunler.add(Triple(gunAdi.format(cal.time), (gunluk?.get(anahtar) as? Number)?.toLong() ?: 0L, anahtar))
+            tarihler.add(tamTarih.format(cal.time))
             cal.add(java.util.Calendar.DAY_OF_YEAR, 1)
         }
         val enCok = gunler.maxOf { it.second }.coerceAtLeast(1L)
         val yukseklik = T.dp(this, 110)
-        for ((ad, dk) in gunler) {
+        for ((idx, g) in gunler.withIndex()) {
+            val ad = g.first
+            val dk = g.second
+            val anahtar = g.third
+            val tarihAd = tarihler[idx]
             val sutun = LinearLayout(this)
             sutun.orientation = LinearLayout.VERTICAL
             sutun.gravity = Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM
@@ -671,8 +730,29 @@ class CihazActivity : AppCompatActivity() {
             etiket.gravity = Gravity.CENTER
             sutun.addView(etiket)
             val slp = LinearLayout.LayoutParams(0, yukseklik + T.dp(this, 44), 1f)
+            sutun.isClickable = true
+            sutun.setOnClickListener { gunOzet(anahtar, tarihAd, dk) }
             haftaKutu.addView(sutun, slp)
         }
+    }
+
+    private fun gunOzet(anahtar: String, tarihAd: String, toplamDk: Long) {
+        val detay = (son?.get("gunlukDetay") as? Map<*, *>)?.get(anahtar) as? List<*>
+        val ogeler = detay?.mapNotNull { it as? Map<*, *> } ?: emptyList()
+        val sb = StringBuilder()
+        sb.append("Toplam: ").append(Yardim.sure(toplamDk)).append("\n\n")
+        if (ogeler.isEmpty()) {
+            sb.append(if (anahtar == java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date())) "Uygulama dokumu birazdan gelecek." else "Bu gun icin uygulama dokumu kaydedilmemis.")
+        } else {
+            for (m in ogeler.take(15)) {
+                sb.append("• ").append((m["ad"] as? String) ?: "?").append("  ").append(Yardim.sure((m["dk"] as? Number)?.toLong() ?: 0L)).append("\n")
+            }
+        }
+        AlertDialog.Builder(this)
+            .setTitle(tarihAd)
+            .setMessage(sb.toString().trim())
+            .setPositiveButton("Tamam", null)
+            .show()
     }
 
     private fun olaylariCiz(liste: List<*>?) {

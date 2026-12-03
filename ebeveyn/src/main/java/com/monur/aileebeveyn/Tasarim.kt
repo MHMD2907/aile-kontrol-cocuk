@@ -113,15 +113,15 @@ object T {
         return tv
     }
 
-    fun sayfa(a: Activity, baslik: String, alt: String): Sayfa {
+    fun sayfa(a: Activity, baslik: String, alt: String, bas: Int = ANA_KOYU, bit: Int = ANA): Sayfa {
         val kok = LinearLayout(a)
         kok.orientation = LinearLayout.VERTICAL
-        kok.setBackgroundColor(ANA_KOYU)
+        kok.setBackgroundColor(bas)
 
         val ust = LinearLayout(a)
         ust.orientation = LinearLayout.HORIZONTAL
         ust.gravity = Gravity.CENTER_VERTICAL
-        val gr = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(ANA_KOYU, ANA))
+        val gr = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(bas, bit))
         ust.background = gr
         ust.setPadding(dp(a, 20), dp(a, 18), dp(a, 16), dp(a, 22))
 
@@ -155,7 +155,7 @@ object T {
             icerik.setPadding(p, p, p, dp(a, 32) + sb.bottom)
             insets
         }
-        a.window.statusBarColor = ANA_KOYU
+        a.window.statusBarColor = bas
         return Sayfa(kok, icerik, b, s, sag)
     }
 }

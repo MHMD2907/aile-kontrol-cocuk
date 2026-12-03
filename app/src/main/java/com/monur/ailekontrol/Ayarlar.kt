@@ -1,4 +1,4 @@
-// surum: 0.9.0 - M-ONUR Aile Cocuk Kontrol - ayarlar (ek sure, istek siniri, okul, bolgeler, uygulama limiti)
+// surum: 1.0.0 - M-ONUR Aile Cocuk Kontrol - ayarlar (ek sure, istek siniri, okul, bolgeler, uygulama limiti)
 package com.monur.ailekontrol
 
 import android.content.Context
@@ -135,6 +135,10 @@ object Ayarlar {
     // Olay gecmisi (JSON dizi: t, m) - son 30
     fun olaylarJson(c: Context): String = sp(c).getString("olaylar", "[]") ?: "[]"
     fun olaylarKaydet(c: Context, json: String) = sp(c).edit().putString("olaylar", json).apply()
+
+    // Icerik filtresi (ebeveynden)
+    fun filtre(c: Context): Boolean = sp(c).getBoolean("filtre", false)
+    fun filtreKaydet(c: Context, b: Boolean) = sp(c).edit().putBoolean("filtre", b).apply()
 
     // Canli takip (ebeveyn haritayi acikken)
     fun canliBitis(c: Context): Long = sp(c).getLong("canli_bitis", 0L)

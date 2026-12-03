@@ -1,4 +1,4 @@
-// surum: 0.9.0 - M-ONUR Aile Cocuk Kontrol - bulut senkronizasyonu (istek siniri, bolgeler, olaylar, gecmis)
+// surum: 1.0.0 - M-ONUR Aile Cocuk Kontrol - bulut senkronizasyonu (istek siniri, bolgeler, olaylar, gecmis)
 package com.monur.ailekontrol
 
 import android.Manifest
@@ -66,7 +66,8 @@ object Senkron {
         "yatisBit" to Ayarlar.yatisBit(c),
         "engelli" to Ayarlar.engelliler(c).toList(),
         "kilitli" to Ayarlar.kilitli(c),
-        "pin" to Ayarlar.pin(c)
+        "pin" to Ayarlar.pin(c),
+        "filtre" to Ayarlar.filtre(c)
     )
 
     fun ayarlariYukle(c: Context) {
@@ -107,6 +108,7 @@ object Senkron {
             Ayarlar.uygLimitKaydet(c, sonuc)
         }
         (ham["yeniOnay"] as? Boolean)?.let { Ayarlar.yeniOnayKaydet(c, it) }
+        (ham["filtre"] as? Boolean)?.let { Ayarlar.filtreKaydet(c, it) }
         (ham["bolgeler"] as? List<*>)?.let { l ->
             val j = JSONArray()
             for (b in l) {
@@ -221,6 +223,7 @@ object Senkron {
             "surum" to BuildConfig.VERSION_CODE,
             "izinler" to Izinler.ozet(c),
             "gunluk" to hashMapOf(Ayarlar.bugunKod().toString() to toplam / 60000),
+            "gunlukDetay" to hashMapOf(Ayarlar.bugunKod().toString() to liste),
             "bolge" to Ayarlar.bolgeDurum(c)
         )
         try {

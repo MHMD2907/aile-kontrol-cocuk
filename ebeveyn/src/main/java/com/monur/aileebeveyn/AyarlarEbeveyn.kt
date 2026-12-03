@@ -48,7 +48,7 @@ class AyarlarEbeveyn : AppCompatActivity() {
         // Bilgi
         val b = T.kart(this)
         b.addView(T.bolumBaslik(this, "Hakkinda"))
-        b.addView(T.yazi(this, "M-ONUR Aile Kontrol - Ebeveyn\nTum kurallar her cihazin kartindan ayarlanir.", 14f, T.SOLUK))
+        b.addView(T.yazi(this, "M-ONUR Aile Kontrol - Ebeveyn\nSürüm: v" + BuildConfig.VERSION_CODE + " (" + BuildConfig.VERSION_NAME + ")\nTüm kurallar her cihazın kartından ayarlanır.", 14f, T.SOLUK))
         kok.addView(b, T.genis())
     }
 }

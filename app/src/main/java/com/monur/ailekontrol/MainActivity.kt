@@ -1,4 +1,4 @@
-// surum: 0.9.0 - M-ONUR Aile Cocuk Kontrol (cocuk) - ana ekran (kurulum sihirbazi + sade gorunum)
+// surum: 1.0.0 - M-ONUR Aile Cocuk Kontrol (cocuk) - ana ekran (kurulum sihirbazi + sade gorunum)
 package com.monur.ailekontrol
 
 import android.Manifest
@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -42,7 +43,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        sayfa = T.sayfa(this, "Aile Cocuk Kontrol", "")
+        sayfa = T.sayfa(this, "Aile Çocuk Kontrol", "", T.TURUNCU_KOYU, T.TURUNCU)
         sayfa.sag.text = "⚙"
         sayfa.sag.visibility = View.VISIBLE
         sayfa.sag.setOnClickListener { ebeveynAyarlari() }
@@ -54,8 +55,33 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         servisiBaslat()
+        filtreSenkron()
         zamanlayici.removeCallbacks(tazele)
         zamanlayici.post(tazele)
+    }
+
+    private fun filtreSenkron() {
+        if (Ayarlar.filtre(this)) {
+            val niyet = VpnService.prepare(this)
+            if (niyet != null) {
+                try {
+                    startActivityForResult(niyet, 9)
+                } catch (e: Exception) {
+                }
+            } else {
+                startService(Intent(this, FiltreVpnServisi::class.java))
+            }
+        } else {
+            startService(Intent(this, FiltreVpnServisi::class.java).setAction("dur"))
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 9 && resultCode == RESULT_OK) {
+            startService(Intent(this, FiltreVpnServisi::class.java))
+        }
     }
 
     override fun onPause() {
@@ -71,7 +97,7 @@ class MainActivity : AppCompatActivity() {
     // ================= Kurulum sihirbazi =================
 
     private fun sihirbaz() {
-        sayfa.altBaslik.text = "Kurulum"
+        sayfa.altBaslik.text = "Kurulum · v" + BuildConfig.VERSION_CODE
         val giris = T.kart(this)
         giris.addView(T.yazi(this, "Kurulumu tamamlayalım", 20f, T.YAZI, true))
         val a = T.yazi(this, "Bu adimlari ebeveyninle birlikte sirayla yap. Hepsi bitince bu ekran sadelesecek.", 14f, T.SOLUK)
@@ -139,7 +165,7 @@ class MainActivity : AppCompatActivity() {
     // ================= Sade gorunum =================
 
     private fun anaGorunum() {
-        sayfa.altBaslik.text = Ayarlar.cihazAdi(this)
+        sayfa.altBaslik.text = Ayarlar.cihazAdi(this) + " · v" + BuildConfig.VERSION_CODE
         val k = T.kart(this)
         k.gravity = Gravity.CENTER_HORIZONTAL
 

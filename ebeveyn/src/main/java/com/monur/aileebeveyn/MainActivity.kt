@@ -1,4 +1,4 @@
-// surum: 0.4.0 - M-ONUR Aile Kontrol Ebeveyn - ana ekran (modern, bildirim)
+// surum: 0.5.0 - M-ONUR Aile Kontrol Ebeveyn - ana ekran (modern, bildirim)
 package com.monur.aileebeveyn
 
 import android.Manifest
@@ -42,7 +42,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        sayfa = T.sayfa(this, "Aile Kontrol", "Ebeveyn paneli")
+        sayfa = T.sayfa(this, "Aile Kontrol", "Ebeveyn paneli · v" + BuildConfig.VERSION_CODE)
         setContentView(sayfa.kok)
         sayfa.sag.text = "\u2699"
         sayfa.sag.visibility = View.VISIBLE

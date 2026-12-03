@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- surum: 0.8.0 - M-ONUR Aile Cocuk Kontrol (cocuk cihazi) - acik tema -->
+<!-- surum: 1.0.0 - M-ONUR Aile Cocuk Kontrol (cocuk cihazi) - acik tema, icerik filtresi -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
@@ -42,6 +42,19 @@
             android:exported="false"
             android:excludeFromRecents="true"
             android:launchMode="singleTask" />
+
+        <service
+            android:name=".FiltreVpnServisi"
+            android:exported="false"
+            android:permission="android.permission.BIND_VPN_SERVICE"
+            android:foregroundServiceType="specialUse">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="ebeveyn_kontrolu" />
+        </service>
 
         <service
             android:name=".KontrolServisi"
