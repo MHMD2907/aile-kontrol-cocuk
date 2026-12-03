@@ -130,7 +130,14 @@ object T {
 
         val logo = android.widget.ImageView(a)
         logo.setImageResource(R.mipmap.ic_launcher)
-        val logoLp = LinearLayout.LayoutParams(dp(a, 48), dp(a, 48))
+        logo.scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+        logo.clipToOutline = true
+        logo.outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(v: android.view.View, o: android.graphics.Outline) {
+                o.setOval(0, 0, v.width, v.height)
+            }
+        }
+        val logoLp = LinearLayout.LayoutParams(dp(a, 46), dp(a, 46))
         logoLp.rightMargin = dp(a, 12)
         ust.addView(logo, logoLp)
 
