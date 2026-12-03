@@ -22,7 +22,7 @@ class AyarlarEbeveyn : AppCompatActivity() {
         val e = T.kart(this)
         e.addView(T.bolumBaslik(this, "Ekleme"))
         e.addView(T.buton(this, "+ Çocuk Cihazı Ekle") { cihazEkle() }, T.genis(T.dp(this, 8)))
-        e.addView(T.ikinci(this, "Eş / Ebeveyn Ekle") { esEkle() }, T.genis())
+        e.addView(T.ikinci(this, "Ebeveyn Davet Et") { esEkle() }, T.genis())
         kok.addView(e, T.genis(T.dp(this, 14)))
 
         // --- Bildirimler ---
@@ -82,7 +82,7 @@ class AyarlarEbeveyn : AppCompatActivity() {
         i.type = "text/plain"
         i.putExtra(
             Intent.EXTRA_TEXT,
-            "Aile Kontrol Ebeveyn uygulamasını aç, 'Eşimin Ailesine Katıl'a bas ve bu kodu yapıştır: " + Yardim.aileId(this)
+            "Aile Kontrol Ebeveyn uygulamasını aç, 'Mevcut Aileye Katıl'a bas ve bu davet kodunu yapıştır: " + Yardim.aileId(this)
         )
         startActivity(Intent.createChooser(i, "Aile kodunu eşinize gönderin"))
     }

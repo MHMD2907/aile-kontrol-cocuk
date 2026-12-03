@@ -22,9 +22,9 @@ import androidx.core.view.WindowInsetsCompat
 class Sayfa(val kok: LinearLayout, val icerik: LinearLayout, val baslik: TextView, val altBaslik: TextView, val sag: TextView)
 
 object T {
-    val ANA = Color.parseColor("#4F46E5")
-    val ANA_KOYU = Color.parseColor("#3730A3")
-    val ANA_ACIK = Color.parseColor("#EEF2FF")
+    val ANA = Color.parseColor("#F97316")
+    val ANA_KOYU = Color.parseColor("#C2410C")
+    val ANA_ACIK = Color.parseColor("#FFF3E6")
     val ARKA = Color.parseColor("#F4F6FB")
     val YAZI = Color.parseColor("#1F2937")
     val SOLUK = Color.parseColor("#6B7280")

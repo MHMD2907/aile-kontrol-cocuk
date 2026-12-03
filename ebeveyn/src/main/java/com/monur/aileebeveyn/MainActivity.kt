@@ -88,13 +88,13 @@ class MainActivity : AppCompatActivity() {
         val a = T.yazi(
             this,
             "Ilk kez kuruyorsaniz 'Yeni Aile Olustur'a basin.\n\n" +
-                "Esiniz aileyi zaten olusturduysa ondan aile kodunu isteyin ve 'Esimin Ailesine Katil'a basin.",
+                "Diğer ebeveyn aileyi zaten oluşturduysa ondan davet kodunu isteyin ve 'Mevcut Aileye Katıl'a basın.",
             15f, T.SOLUK
         )
         a.setPadding(0, T.dp(this, 8), 0, T.dp(this, 20))
         k.addView(a)
         k.addView(T.buton(this, "Yeni Aile Oluştur") { yeniAile() }, T.genis(T.dp(this, 10)))
-        k.addView(T.ikinci(this, "Eşimin Ailesine Katıl") { aileyeKatil() }, T.genis())
+        k.addView(T.ikinci(this, "Mevcut Aileye Katıl") { aileyeKatil() }, T.genis())
         sayfa.icerik.addView(k, T.genis())
     }
 
@@ -180,7 +180,7 @@ class MainActivity : AppCompatActivity() {
         i.type = "text/plain"
         i.putExtra(
             Intent.EXTRA_TEXT,
-            "Aile Kontrol Ebeveyn uygulamasini ac, 'Esimin Ailesine Katil'a bas ve bu kodu yapistir: " + Yardim.aileId(this)
+            "Aile Kontrol Ebeveyn uygulamasını aç, 'Mevcut Aileye Katıl'a bas ve bu davet kodunu yapıştır: " + Yardim.aileId(this)
         )
         startActivity(Intent.createChooser(i, "Aile kodunu esinize gonderin"))
     }

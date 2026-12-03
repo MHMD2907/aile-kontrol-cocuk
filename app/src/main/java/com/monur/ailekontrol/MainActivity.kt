@@ -43,7 +43,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        sayfa = T.sayfa(this, "Aile Çocuk Kontrol", "", T.TURUNCU_KOYU, T.TURUNCU)
+        sayfa = T.sayfa(this, "Aile Çocuk Kontrol", "", T.ANA, android.graphics.Color.parseColor("#FB923C"))
         sayfa.sag.text = "⚙"
         sayfa.sag.visibility = View.VISIBLE
         sayfa.sag.setOnClickListener { ebeveynAyarlari() }
