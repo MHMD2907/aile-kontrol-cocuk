@@ -77,12 +77,34 @@ class AyarlarActivity : AppCompatActivity() {
         kok.addView(altKaydet)
 
         val kapat = Button(this)
-        kapat.text = "Uygulamadan Cik"
+        kapat.text = "Uygulamadan Çık"
         kapat.setOnClickListener {
-            Toast.makeText(this, "Koruma arka planda calismaya devam eder", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Koruma arka planda çalışmaya devam eder", Toast.LENGTH_SHORT).show()
             finishAffinity()
         }
         kok.addView(kapat)
+
+        val korumaKaldir = Button(this)
+        korumaKaldir.text = "Korumayı Kaldır (uygulamayı silmek için)"
+        korumaKaldir.setOnClickListener {
+            androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("Korumayı kaldır")
+                .setMessage("Silme koruması kaldırılacak. Bundan sonra uygulama normal şekilde silinebilir. Devam edilsin mi?")
+                .setPositiveButton("Kaldır") { _, _ ->
+                    try {
+                        val dpm = getSystemService(android.content.Context.DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager
+                        val admin = android.content.ComponentName(this, AdminReceiver::class.java)
+                        if (dpm.isAdminActive(admin)) dpm.removeActiveAdmin(admin)
+                        stopService(android.content.Intent(this, KontrolServisi::class.java))
+                        Toast.makeText(this, "Koruma kaldırıldı. Uygulamayı şimdi silebilirsiniz.", Toast.LENGTH_LONG).show()
+                    } catch (e: Exception) {
+                        Toast.makeText(this, "Hata: " + e.message, Toast.LENGTH_LONG).show()
+                    }
+                }
+                .setNegativeButton("Vazgeç", null)
+                .show()
+        }
+        kok.addView(korumaKaldir)
 
         setContentView(sayfa.kok)
     }
