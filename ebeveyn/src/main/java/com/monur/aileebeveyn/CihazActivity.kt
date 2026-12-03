@@ -1,4 +1,4 @@
-// surum: 0.13.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
+// surum: 0.14.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
 package com.monur.aileebeveyn
 
 import android.annotation.SuppressLint
@@ -774,12 +774,17 @@ class CihazActivity : AppCompatActivity() {
         val limit = Yardim.limit(d)
         val ek = Yardim.ekDk(d)
         val bugun = Yardim.bugunDk(d)
-        ozetYazi.text = "Bugun " + Yardim.sure(bugun) + " kullandi" +
-            (if (limit > 0) "\nLimit " + Yardim.sure(limit.toLong()) + (if (ek > 0) " + " + ek + " dk ek sure" else "") else "\nLimit yok")
+        val toplamLimit = Yardim.limitBugun(d) + ek
+        val kalan = toplamLimit - bugun
+        ozetYazi.text = "Bugün " + Yardim.sure(bugun) + " kullandı" +
+            (if (Yardim.limitBugun(d) > 0) "\nLimit " + Yardim.sure(Yardim.limitBugun(d).toLong()) + (if (ek > 0) " + " + ek + " dk ek" else "") +
+                "\nKalan: " + (if (kalan > 0) Yardim.sure(kalan.toLong()) else "doldu") else "\nLimit yok")
         val pil = d.getLong("pil")
         val sarj = d.getBoolean("sarj") ?: false
-        durumYazi.text = (if (Yardim.cevrimici(d)) "● Cevrimici" else "Son gorulme " + Yardim.sureOnce(d.getLong("sonGorulme") ?: 0L)) +
-            (if (pil != null) "   ·   Pil %" + pil + (if (sarj) " (sarjda)" else "") else "")
+        val koruma = (d.get("izinler") as? Map<*, *>)?.get("koruma") as? Boolean ?: true
+        durumYazi.text = (if (Yardim.cevrimici(d)) "● Çevrimiçi" else "Son görülme " + Yardim.sureOnce(d.getLong("sonGorulme") ?: 0L)) +
+            (if (pil != null) "   ·   Pil %" + pil + (if (sarj) " (şarjda)" else "") else "") +
+            "\nKoruma: " + (if (koruma) "açık" else "KAPALI (silinebilir)")
         durumYazi.setTextColor(if (Yardim.cevrimici(d)) T.YESIL else T.SOLUK)
         val kilitli = Yardim.kilitli(d)
         kilitBtn.text = if (kilitli) "Kilidi Aç" else "Şimdi Kilitle"

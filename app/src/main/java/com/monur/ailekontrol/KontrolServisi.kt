@@ -152,6 +152,7 @@ class KontrolServisi : Service() {
             Senkron.durumGonder(this)
             izinDegisimKontrol()
         }
+        sureUyariKontrol()
         if (simdi - sonYeniKontrol > 5 * 60000L) {
             sonYeniKontrol = simdi
             Senkron.yeniUygulamaKontrol(this)
@@ -207,6 +208,35 @@ class KontrolServisi : Service() {
                 if (caliyor === r) caliyor = null
             }, 30000)
         } catch (e: Exception) {
+        }
+    }
+
+    private fun uyariBildir(id: Int, baslik: String, metin: String) {
+        try {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (Build.VERSION.SDK_INT >= 26) {
+                nm.createNotificationChannel(NotificationChannel("aile_uyari", "Aile uyarilari", NotificationManager.IMPORTANCE_HIGH))
+            }
+            val b = NotificationCompat.Builder(this, "aile_uyari")
+                .setContentTitle(baslik)
+                .setContentText(metin)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true)
+                .build()
+            nm.notify(id, b)
+        } catch (e: Exception) {
+        }
+    }
+
+    // Limit dolmadan 5 dk kala bir kez uyar
+    private fun sureUyariKontrol() {
+        val limit = Ayarlar.etkinLimitDk(this)
+        if (limit <= 0) return
+        val kalan = limit - bugunToplamDk()
+        if (kalan in 1..5 && Ayarlar.uyari5Gun(this) != Ayarlar.bugunKod()) {
+            Ayarlar.uyari5GunKaydet(this, Ayarlar.bugunKod())
+            uyariBildir(11, "Süren azalıyor", "Bugünkü ekran süresine " + kalan + " dakika kaldı.")
         }
     }
 

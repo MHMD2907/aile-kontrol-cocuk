@@ -93,7 +93,10 @@ class AyarlarEbeveyn : AppCompatActivity() {
                         uyari("Kayıtlı cihaz yok")
                         return@addOnSuccessListener
                     }
-                    val adlar = cihazlar.map { it.getString("ad") ?: "Cihaz" }.toTypedArray()
+                    val adlar = cihazlar.map {
+                        val k = (it.get("izinler") as? Map<*, *>)?.get("koruma") as? Boolean ?: true
+                        (it.getString("ad") ?: "Cihaz") + "  —  " + (if (k) "koruma açık" else "koruma kapalı")
+                    }.toTypedArray()
                     AlertDialog.Builder(this)
                         .setTitle("Hangi cihaz?")
                         .setItems(adlar) { _, i ->

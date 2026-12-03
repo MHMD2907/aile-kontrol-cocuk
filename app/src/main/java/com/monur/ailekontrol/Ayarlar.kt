@@ -154,6 +154,10 @@ object Ayarlar {
     fun avatar(c: Context): String = sp(c).getString("avatar", "") ?: ""
     fun avatarKaydet(c: Context, a: String) = sp(c).edit().putString("avatar", a).apply()
 
+    // 5 dk kaldi uyarisi (gun basina bir kez)
+    fun uyari5Gun(c: Context): Int = sp(c).getInt("uyari5_gun", 0)
+    fun uyari5GunKaydet(c: Context, g: Int) = sp(c).edit().putInt("uyari5_gun", g).apply()
+
     // Ebeveynin uzaktan koruma kaldirma komutu (son islenen zaman)
     fun sonKorumaKaldir(c: Context): Long = sp(c).getLong("son_koruma_kaldir", 0L)
     fun sonKorumaKaldirKaydet(c: Context, t: Long) = sp(c).edit().putLong("son_koruma_kaldir", t).apply()
