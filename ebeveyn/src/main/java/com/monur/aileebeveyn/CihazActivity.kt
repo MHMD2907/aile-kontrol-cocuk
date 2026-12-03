@@ -1,4 +1,4 @@
-// surum: 0.6.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
+// surum: 0.7.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
 package com.monur.aileebeveyn
 
 import android.annotation.SuppressLint
@@ -138,7 +138,6 @@ class CihazActivity : AppCompatActivity() {
         ic.addView(olayKarti(), T.genis(bosluk))
         ic.addView(kurallarKarti(), T.genis(bosluk))
         ic.addView(uygulamalarKarti(), T.genis(bosluk))
-        ic.addView(webFiltreKarti(), T.genis(bosluk))
 
         val cikar = T.buton(this, "Bu Cihazı Aileden Çıkar", T.KIRMIZI_ACIK, T.KIRMIZI) { cihaziCikar() }
         ic.addView(cikar, T.genis())
@@ -370,24 +369,6 @@ class CihazActivity : AppCompatActivity() {
         olayKutu = LinearLayout(this)
         olayKutu.orientation = LinearLayout.VERTICAL
         k.addView(olayKutu, T.genis())
-        return k
-    }
-
-    private fun webFiltreKarti(): View {
-        val k = T.kart(this)
-        k.addView(T.bolumBaslik(this, "Web Filtresi (zararli siteler)"))
-        val a = T.yazi(
-            this,
-            "Yetiskin ve zararli siteleri tum tarayicilarda engellemek icin cocuk cihazinda bir kez ayar yapin:\n\n" +
-                "1. Cocuk cihazinda Ayarlar'i acin (PIN istenir).\n" +
-                "2. 'Ozel DNS' yazip arayin (Baglantilar / Ag ve Internet altinda).\n" +
-                "3. 'Ozel DNS saglayici ana makine adi'ni secin.\n" +
-                "4. Su adresi yazin:  family.adguard-dns.com\n" +
-                "5. Kaydedin.\n\n" +
-                "Ayarlar PIN ile korundugu icin cocuk bunu geri alamaz.",
-            14f, T.SOLUK
-        )
-        k.addView(a)
         return k
     }
 
