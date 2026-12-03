@@ -1,4 +1,4 @@
-// surum: 1.0.0 - M-ONUR Aile Cocuk Kontrol - arka plan kontrol servisi (okul saati, uygulama limiti, caldir, yeni uygulama)
+// surum: 1.0.1 - M-ONUR Aile Cocuk Kontrol - arka plan kontrol servisi (okul saati, uygulama limiti, caldir, yeni uygulama)
 package com.monur.ailekontrol
 
 import android.app.NotificationChannel
@@ -132,6 +132,11 @@ class KontrolServisi : Service() {
                             Ayarlar.sonCaldirKaydet(this, caldir)
                             if (System.currentTimeMillis() - caldir < 3 * 60000L) telefonuCaldir()
                         }
+                        val kk = d.getLong("korumaKaldir") ?: 0L
+                        if (kk > Ayarlar.sonKorumaKaldir(this)) {
+                            Ayarlar.sonKorumaKaldirKaydet(this, kk)
+                            korumayiKaldir()
+                        }
                     }
                 }
                 dinleyiciKuruluyor = false
@@ -203,6 +208,27 @@ class KontrolServisi : Service() {
             }, 30000)
         } catch (e: Exception) {
         }
+    }
+
+    // Ebeveyn uzaktan "Korumayi Kaldir" dedi: cihaz yoneticisini kapat ve servisi durdur
+    private fun korumayiKaldir() {
+        try {
+            val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager
+            val admin = android.content.ComponentName(this, AdminReceiver::class.java)
+            if (dpm.isAdminActive(admin)) dpm.removeActiveAdmin(admin)
+        } catch (e: Exception) {
+        }
+        try {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val b = NotificationCompat.Builder(this, "aile_kontrol")
+                .setContentTitle("Koruma kaldirildi")
+                .setContentText("Ebeveyn korumayi kaldirdi. Uygulama artik silinebilir.")
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .build()
+            nm.notify(9, b)
+        } catch (e: Exception) {
+        }
+        stopSelf()
     }
 
     // ---------- Yerel kontrol ----------

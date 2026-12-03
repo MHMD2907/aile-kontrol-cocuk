@@ -1,4 +1,4 @@
-// surum: 0.9.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
+// surum: 0.10.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
 package com.monur.aileebeveyn
 
 import android.annotation.SuppressLint
@@ -141,6 +141,7 @@ class CihazActivity : AppCompatActivity() {
             ic.addView(kurallarKarti(), T.genis(bosluk))
             ic.addView(uygulamalarKarti(), T.genis(bosluk))
 
+            ic.addView(T.ikinci(this, "Korumayı Kaldır (silmek için)") { korumayiKaldir() }, T.genis(T.dp(this, 8)))
             val cikar = T.buton(this, "Bu Cihazı Aileden Çıkar", T.KIRMIZI_ACIK, T.KIRMIZI) { cihaziCikar() }
             ic.addView(cikar, T.genis())
         } catch (e: Exception) {
@@ -1251,6 +1252,19 @@ class CihazActivity : AppCompatActivity() {
         } catch (e: Exception) {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://maps.google.com/?q=" + sonLat + "," + sonLng)))
         }
+    }
+
+    private fun korumayiKaldir() {
+        AlertDialog.Builder(this)
+            .setTitle("Korumayı kaldır")
+            .setMessage(ad + " cihazındaki silme koruması kaldırılacak. Çocuk cihazı internete bağlıyken birkaç saniye içinde uygulanır; sonra o cihazdan uygulamayı silebilirsiniz. Devam edilsin mi?")
+            .setPositiveButton("Kaldır") { _, _ ->
+                ref.update("korumaKaldir", System.currentTimeMillis())
+                    .addOnSuccessListener { mesaj("Komut gönderildi. Çocuk cihazında koruma kaldırılıyor.") }
+                    .addOnFailureListener { mesaj("Hata: " + it.message) }
+            }
+            .setNegativeButton("Vazgeç", null)
+            .show()
     }
 
     private fun cihaziCikar() {
