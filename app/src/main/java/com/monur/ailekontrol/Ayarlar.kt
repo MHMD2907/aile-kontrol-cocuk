@@ -36,6 +36,21 @@ object Ayarlar {
     fun kilitli(c: Context): Boolean = sp(c).getBoolean("kilitli", false)
     fun kilitliKaydet(c: Context, k: Boolean) = sp(c).edit().putBoolean("kilitli", k).apply()
 
+    // Kilitliyken ebeveynin verdigi gecici kullanim izni (kullanim dakikasi bazli)
+    fun kilitIzinDk(c: Context): Int = sp(c).getInt("kilit_izin_dk", 0)
+    fun kilitIzinBaz(c: Context): Long = sp(c).getLong("kilit_izin_baz", 0L)
+    fun kilitIzinGun(c: Context): Int = sp(c).getInt("kilit_izin_gun", 0)
+    fun kilitIzinZaman(c: Context): Long = sp(c).getLong("kilit_izin_zaman", 0L)
+    fun kilitIzinKaydet(c: Context, dk: Int, baz: Long, gun: Int, zaman: Long) =
+        sp(c).edit().putInt("kilit_izin_dk", dk).putLong("kilit_izin_baz", baz).putInt("kilit_izin_gun", gun).putLong("kilit_izin_zaman", zaman).apply()
+    fun kilitIzinKalan(c: Context, bugunKullanilan: Long): Long {
+        val dk = kilitIzinDk(c)
+        if (dk <= 0 || kilitIzinGun(c) != bugunKod()) return 0L
+        return dk - (bugunKullanilan - kilitIzinBaz(c)).coerceAtLeast(0L)
+    }
+    fun uyariIzinZaman(c: Context): Long = sp(c).getLong("uyari_izin_zaman", 0L)
+    fun uyariIzinZamanKaydet(c: Context, t: Long) = sp(c).edit().putLong("uyari_izin_zaman", t).apply()
+
     // Aile baglantisi
     fun aileId(c: Context): String = sp(c).getString("aile_id", "") ?: ""
     fun cihazAdi(c: Context): String = sp(c).getString("cihaz_adi", "") ?: ""

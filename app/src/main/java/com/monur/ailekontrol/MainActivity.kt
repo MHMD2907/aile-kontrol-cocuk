@@ -202,6 +202,16 @@ class MainActivity : AppCompatActivity() {
         } else {
             halka.ayarla(0f, T.ANA, saat(bugun), "bugün kullanım")
         }
+        if (Ayarlar.kilitli(this)) {
+            val izinDk = Ayarlar.kilitIzinDk(this)
+            val izinKalan = Ayarlar.kilitIzinKalan(this, bugun)
+            if (izinKalan > 0 && izinDk > 0) {
+                val oran = 1f - izinKalan.toFloat() / izinDk.toFloat()
+                halka.ayarla(oran, if (izinKalan <= 5) T.TURUNCU else T.YESIL, saat(izinKalan), "izin kalan")
+            } else {
+                halka.ayarla(1f, T.KIRMIZI, "🔒", "kilitli")
+            }
+        }
         k.addView(halka)
 
 
@@ -215,7 +225,12 @@ class MainActivity : AppCompatActivity() {
         val okBas = Ayarlar.okulBas(this)
         val okBit = Ayarlar.okulBit(this)
         if (okBas >= 0 && okBit > okBas) satirlar.add("Okul saati (hafta ici): " + dkYaz(okBas) + " - " + dkYaz(okBit))
-        if (Ayarlar.kilitli(this)) satirlar.add("Cihaz şu an ebeveynin tarafından kilitli")
+        if (Ayarlar.kilitli(this)) {
+            if (Ayarlar.kilitIzinKalan(this, bugun) > 0)
+                satirlar.add("Ebeveynin " + Ayarlar.kilitIzinDk(this) + " dk izin verdi. Süre bitince cihaz tekrar kilitlenecek.")
+            else
+                satirlar.add("Cihaz şu an ebeveynin tarafından kilitli")
+        }
         val detay = T.yazi(this, satirlar.joinToString("\n"), 14f, T.SOLUK)
         detay.gravity = Gravity.CENTER
         detay.setPadding(0, T.dp(this, 14), 0, T.dp(this, 16))

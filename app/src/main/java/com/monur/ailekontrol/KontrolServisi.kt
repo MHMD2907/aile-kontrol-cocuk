@@ -231,6 +231,15 @@ class KontrolServisi : Service() {
 
     // Limit dolmadan 5 dk kala bir kez uyar
     private fun sureUyariKontrol() {
+        // Kilitliyken verilen sure bitmek uzere
+        if (Ayarlar.kilitli(this) && Ayarlar.kilitIzinDk(this) > 0) {
+            val k = Ayarlar.kilitIzinKalan(this, bugunToplamDk())
+            val z = Ayarlar.kilitIzinZaman(this)
+            if (k in 1..5 && Ayarlar.uyariIzinZaman(this) != z) {
+                Ayarlar.uyariIzinZamanKaydet(this, z)
+                uyariBildir(12, "Süren bitiyor", k.toString() + " dakika kaldı. Süre bitince cihaz tekrar kilitlenecek.")
+            }
+        }
         val limit = Ayarlar.etkinLimitDk(this)
         if (limit <= 0) return
         val kalan = limit - bugunToplamDk()
@@ -304,7 +313,13 @@ class KontrolServisi : Service() {
     private fun engelSebebi(pkg: String): String? {
         if (System.currentTimeMillis() < Ayarlar.geciciIzinBitis(this)) return null
         if (Ayarlar.kilitli(this)) {
-            return "Cihaz ebeveyn tarafindan kilitlendi."
+            val izinKalan = Ayarlar.kilitIzinKalan(this, bugunToplamDk())
+            if (izinKalan <= 0) {
+                return if (Ayarlar.kilitIzinDk(this) > 0 && Ayarlar.kilitIzinGun(this) == Ayarlar.bugunKod())
+                    "Verilen süre bitti. Cihaz tekrar kilitlendi."
+                else
+                    "Cihaz ebeveyn tarafından kilitlendi."
+            }
         }
         if (Ayarlar.pin(this).isNotEmpty() && pinKorumali.contains(pkg)) {
             return "Ayarlar ebeveyn PIN'i ile korunuyor."

@@ -106,7 +106,24 @@ object Yardim {
         java.text.SimpleDateFormat("dd.MM HH:mm", Locale("tr")).format(Date(t))
 
     // Halka icin oran, renk, ust yazi, alt yazi
+    // Kilitliyken verilen gecici izin
+    fun kilitIzinDk(d: DocumentSnapshot): Int = (ayarlar(d)["kilitIzinDk"] as? Number)?.toInt() ?: 0
+    fun kilitIzinKalan(d: DocumentSnapshot): Long {
+        val a = ayarlar(d)
+        val dk = (a["kilitIzinDk"] as? Number)?.toInt() ?: 0
+        val gun = (a["kilitIzinGun"] as? Number)?.toInt() ?: 0
+        val baz = (a["kilitIzinBaz"] as? Number)?.toLong() ?: 0L
+        if (dk <= 0 || gun != bugun()) return 0L
+        return dk - (bugunDk(d) - baz).coerceAtLeast(0L)
+    }
+
     fun halkaDegerleri(d: DocumentSnapshot): HalkaDeger {
+        if (kilitli(d)) {
+            val k = kilitIzinKalan(d)
+            val dk = kilitIzinDk(d)
+            return if (k > 0 && dk > 0) HalkaDeger(1f - k.toFloat() / dk.toFloat(), if (k <= 5) T.TURUNCU else T.YESIL, saat(k), "izin kalan")
+            else HalkaDeger(1f, T.KIRMIZI, "🔒", "kilitli")
+        }
         val bugun = bugunDk(d)
         val limit = limitBugun(d)
         if (limit <= 0) return HalkaDeger(0f, T.ANA, saat(bugun), "bugün kullanım")

@@ -93,6 +93,13 @@ object Senkron {
         if (bas != null && bit != null) Ayarlar.yatisKaydet(c, bas, bit)
         (ham["engelli"] as? List<*>)?.let { l -> Ayarlar.engelliKaydet(c, l.filterIsInstance<String>().toSet()) }
         (ham["kilitli"] as? Boolean)?.let { Ayarlar.kilitliKaydet(c, it) }
+        Ayarlar.kilitIzinKaydet(
+            c,
+            (ham["kilitIzinDk"] as? Number)?.toInt() ?: 0,
+            (ham["kilitIzinBaz"] as? Number)?.toLong() ?: 0L,
+            (ham["kilitIzinGun"] as? Number)?.toInt() ?: 0,
+            (ham["kilitIzinZaman"] as? Number)?.toLong() ?: 0L
+        )
         (ham["pin"] as? String)?.let { if (it.length >= 4) Ayarlar.pinKaydet(c, it) }
         val ekDk = (ham["ekDk"] as? Number)?.toInt()
         val ekGun = (ham["ekGun"] as? Number)?.toInt()
