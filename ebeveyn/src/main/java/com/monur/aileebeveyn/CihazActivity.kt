@@ -1,4 +1,4 @@
-// surum: 0.24.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
+// surum: 0.25.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
 package com.monur.aileebeveyn
 
 import android.annotation.SuppressLint
@@ -217,6 +217,15 @@ class CihazActivity : AppCompatActivity() {
 
         sayfa = T.sayfa(this, "Cihaz", "Yukleniyor...")
         setContentView(sayfa.kok)
+        if (!ayarModu) {
+            // Sol ustte ayar carki: bu cocugun Kurallar ve Uygulamalar ekranini acar
+            val ust = sayfa.kok.getChildAt(0) as LinearLayout
+            val cark = T.yazi(this, "⚙", 28f, android.graphics.Color.WHITE, true)
+            cark.setPadding(0, 0, T.dp(this, 12), 0)
+            cark.contentDescription = "Ayarlar"
+            cark.setOnClickListener { ayarlariAc() }
+            ust.addView(cark, 0)
+        }
         val ic = sayfa.icerik
         val bosluk = T.dp(this, 14)
 
@@ -234,8 +243,6 @@ class CihazActivity : AppCompatActivity() {
             val uyg = uygulamalarKarti()
             val herZamanK = herZamanKarti()
             if (ayarModu) {
-                kurallarKutu.visibility = View.VISIBLE
-                kurallarAcBtn.visibility = View.GONE
                 ic.addView(kural, T.genis(bosluk))
                 ic.addView(herZamanK, T.genis(bosluk))
                 ic.addView(uyg, T.genis(bosluk))
@@ -245,7 +252,6 @@ class CihazActivity : AppCompatActivity() {
                 ic.addView(ozet, T.genis(bosluk))
                 ic.addView(istekKart, T.genis(bosluk))
                 ic.addView(uyariKart, T.genis(bosluk))
-                ic.addView(T.buton(this, "⚙  Kurallar ve Uygulamalar") { ayarlariAc() }, T.genis(bosluk))
                 ic.addView(konum, T.genis(bosluk))
                 ic.addView(kullanim, T.genis(bosluk))
                 ic.addView(hafta, T.genis(bosluk))
@@ -1477,13 +1483,13 @@ class CihazActivity : AppCompatActivity() {
                 "ayarlar.ekDk" to Yardim.ekDk(d) + dk,
                 "ayarlar.ekGun" to Yardim.bugun()
             )
-            if (istekSil) alanlar["istek"] = FieldValue.delete()
+            if (istekSil) { alanlar["istek"] = FieldValue.delete(); alanlar["istekOnay"] = System.currentTimeMillis(); alanlar["istekOnayDk"] = dk }
             kaydet(alanlar, "+" + dk + " dk ek süre verildi (günlük limite eklendi)")
             return
         }
         // Kilit yok, limit yok
         if (istekSil) {
-            kaydet(hashMapOf<String, Any>("istek" to FieldValue.delete()), "Cihaz zaten serbest (kilit ve limit yok)")
+            kaydet(hashMapOf<String, Any>("istek" to FieldValue.delete(), "istekOnay" to System.currentTimeMillis(), "istekOnayDk" to dk), "Cihaz zaten serbest (kilit ve limit yok)")
             return
         }
         AlertDialog.Builder(this)
@@ -1524,7 +1530,7 @@ class CihazActivity : AppCompatActivity() {
         if (onay) {
             ekSureEkle((istek["dk"] as? Number)?.toInt() ?: 15, true)
         } else {
-            kaydet(hashMapOf("istek" to FieldValue.delete(), "istekRed" to System.currentTimeMillis()), "Istek reddedildi")
+            kaydet(hashMapOf("istek" to FieldValue.delete(), "istekRed" to System.currentTimeMillis()), "İstek reddedildi, çocuğa bildirildi")
         }
     }
 

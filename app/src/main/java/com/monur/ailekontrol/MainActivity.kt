@@ -240,6 +240,16 @@ class MainActivity : AppCompatActivity() {
 
         val bekliyor = Ayarlar.istekZamani(this) > 0 &&
             System.currentTimeMillis() - Ayarlar.istekZamani(this) < 60 * 60000L
+        val sonuc = Ayarlar.istekSonucMetin(this)
+        if (!bekliyor && sonuc.isNotEmpty() && System.currentTimeMillis() - Ayarlar.istekSonucZaman(this) < 30 * 60000L) {
+            val red = sonuc.contains("reddetti")
+            val s = T.yazi(this, sonuc, 14f, if (red) T.KIRMIZI else T.YESIL, true)
+            s.gravity = Gravity.CENTER
+            s.background = T.sekil(if (red) T.KIRMIZI_ACIK else T.YESIL_ACIK, T.dp(this, 14).toFloat())
+            val p0 = T.dp(this, 12)
+            s.setPadding(p0, p0, p0, p0)
+            k.addView(s, T.genis(T.dp(this, 10)))
+        }
         if (bekliyor) {
             val b = T.yazi(this, "Ek süre isteğin ebeveynine iletildi. Cevap bekleniyor.", 14f, T.TURUNCU_KOYU, true)
             b.gravity = Gravity.CENTER

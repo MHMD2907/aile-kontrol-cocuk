@@ -1,4 +1,4 @@
-// surum: 1.2.0 - M-ONUR Aile Cocuk Kontrol - arka plan kontrol servisi (okul saati, uygulama limiti, caldir, yeni uygulama)
+// surum: 1.3.0 - M-ONUR Aile Cocuk Kontrol - arka plan kontrol servisi (okul saati, uygulama limiti, caldir, yeni uygulama)
 package com.monur.ailekontrol
 
 import android.app.NotificationChannel
@@ -136,6 +136,24 @@ class KontrolServisi : Service() {
 
     private var sonBildirim = 0L
 
+    // Ebeveyn ek sure istegine cevap verdiyse cocuga bildir
+    private fun istekCevapKontrol(d: com.google.firebase.firestore.DocumentSnapshot) {
+        val red = d.getLong("istekRed") ?: 0L
+        val onay = d.getLong("istekOnay") ?: 0L
+        val son = Ayarlar.sonIstekCevap(this)
+        val t = maxOf(red, onay)
+        if (t <= son) return
+        Ayarlar.sonIstekCevapKaydet(this, t)
+        if (son == 0L && System.currentTimeMillis() - t > 60 * 60000L) return // ilk kurulumda eski cevaplari gosterme
+        val metin = if (onay > red) {
+            val dk = (d.getLong("istekOnayDk") ?: 0L)
+            "Ebeveynin ek süre isteğini onayladı" + (if (dk > 0) ": +" + dk + " dk" else "") + "."
+        } else "Ebeveynin ek süre isteğini reddetti."
+        Ayarlar.istekSonucKaydet(this, metin, System.currentTimeMillis())
+        uyariBildir(13, if (onay > red) "İsteğin onaylandı" else "İsteğin reddedildi", metin)
+        Senkron.olayEkle(this, metin)
+    }
+
     // Kalici bildirimde kalan sureyi goster (cocuk her uygulamada gorur)
     private fun bildirimGuncelle() {
         val bugun = bugunToplamDk()
@@ -215,6 +233,7 @@ class KontrolServisi : Service() {
                             Ayarlar.sonCaldirKaydet(this, caldir)
                             if (System.currentTimeMillis() - caldir < 3 * 60000L) telefonuCaldir()
                         }
+                        istekCevapKontrol(d)
                         val kk = d.getLong("korumaKaldir") ?: 0L
                         if (kk > Ayarlar.sonKorumaKaldir(this)) {
                             Ayarlar.sonKorumaKaldirKaydet(this, kk)

@@ -137,6 +137,11 @@ object Ayarlar {
     }
 
     // Yeni uygulama onayi
+    fun sonIstekCevap(c: Context): Long = sp(c).getLong("son_istek_cevap", 0L)
+    fun sonIstekCevapKaydet(c: Context, t: Long) = sp(c).edit().putLong("son_istek_cevap", t).apply()
+    fun istekSonucMetin(c: Context): String = sp(c).getString("istek_sonuc", "") ?: ""
+    fun istekSonucKaydet(c: Context, m: String, t: Long) = sp(c).edit().putString("istek_sonuc", m).putLong("istek_sonuc_t", t).apply()
+    fun istekSonucZaman(c: Context): Long = sp(c).getLong("istek_sonuc_t", 0L)
     fun yeniOnay(c: Context): Boolean = sp(c).getBoolean("yeni_onay", false)
     fun yeniOnayKaydet(c: Context, b: Boolean) = sp(c).edit().putBoolean("yeni_onay", b).apply()
     // Ebeveyn karari gelene kadar telefonda kilitli tutulan yeni uygulamalar (internet olmasa da gecerli)
