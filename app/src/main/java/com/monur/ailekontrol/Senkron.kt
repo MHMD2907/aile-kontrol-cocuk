@@ -1,4 +1,4 @@
-// surum: 1.4.0 - M-ONUR Aile Cocuk Kontrol - bulut senkronizasyonu (istek siniri, bolgeler, olaylar, gecmis)
+// surum: 1.5.0 - M-ONUR Aile Cocuk Kontrol - bulut senkronizasyonu (istek siniri, bolgeler, olaylar, gecmis)
 package com.monur.ailekontrol
 
 import android.Manifest
@@ -170,7 +170,38 @@ object Senkron {
             Ayarlar.bolgelerKaydet(c, j.toString())
         }
         Ayarlar.canliBitisKaydet(c, d.getLong("canliBitis") ?: 0L)
+        eskiGunleriTemizle(c, d)
         if (d.get("istek") == null) Ayarlar.istekZamaniKaydet(c, 0L)
+    }
+
+    // Gunluk kullanim gecmisinden 14 gunden eskileri sil (veri sismesin); gunde bir kez
+    private var sonTemizlik = 0
+    private fun eskiGunleriTemizle(c: Context, d: DocumentSnapshot) {
+        val bugun = Ayarlar.bugunKod()
+        if (sonTemizlik == bugun) return
+        sonTemizlik = bugun
+        val cal = Calendar.getInstance()
+        cal.add(Calendar.DAY_OF_YEAR, -14)
+        val sinir = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(cal.time).toInt()
+        val silinecek = ArrayList<Any>()
+        for (alan in listOf("gunluk", "gunlukDetay")) {
+            val m = d.get(alan) as? Map<*, *> ?: continue
+            for (k in m.keys) {
+                val gun = (k as? String)?.toIntOrNull() ?: continue
+                if (gun < sinir) {
+                    silinecek.add(com.google.firebase.firestore.FieldPath.of(alan, k))
+                    silinecek.add(FieldValue.delete())
+                }
+            }
+        }
+        if (silinecek.size >= 2) {
+            try {
+                val ilkAlan = silinecek[0] as com.google.firebase.firestore.FieldPath
+                val ilkDeger = silinecek[1]
+                cihazRef(c).update(ilkAlan, ilkDeger, *silinecek.drop(2).toTypedArray())
+            } catch (e: Exception) {
+            }
+        }
     }
 
     // Ek sure istegi; sinirlara takilirsa aciklama doner
