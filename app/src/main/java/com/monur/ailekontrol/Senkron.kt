@@ -113,6 +113,7 @@ object Senkron {
         val okBas = (ham["okulBas"] as? Number)?.toInt()
         val okBit = (ham["okulBit"] as? Number)?.toInt()
         if (okBas != null && okBit != null) Ayarlar.okulKaydet(c, okBas, okBit)
+        Ayarlar.okulDersKaydet(c, ((ham["okulDers"] as? List<*>)?.filterIsInstance<String>() ?: emptyList()).joinToString(","))
         (ham["okulIzinli"] as? List<*>)?.let { l -> Ayarlar.okulIzinliKaydet(c, l.filterIsInstance<String>().toSet()) }
         (ham["uygLimit"] as? Map<*, *>)?.let { m ->
             val sonuc = HashMap<String, Int>()

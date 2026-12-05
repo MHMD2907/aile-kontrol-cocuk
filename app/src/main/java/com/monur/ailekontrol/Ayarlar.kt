@@ -112,6 +112,11 @@ object Ayarlar {
     fun okulBas(c: Context): Int = sp(c).getInt("okul_bas", -1)
     fun okulBit(c: Context): Int = sp(c).getInt("okul_bit", -1)
     fun okulKaydet(c: Context, bas: Int, bit: Int) = sp(c).edit().putInt("okul_bas", bas).putInt("okul_bit", bit).apply()
+    // Ders programi: "bas-bit,bas-bit" (dakika). Bos ise okulBas-okulBit tek blok sayilir.
+    fun okulDers(c: Context): List<Pair<Int, Int>> = (sp(c).getString("okul_ders", "") ?: "")
+        .split(",").mapNotNull { p -> val x = p.split("-"); if (x.size == 2) (x[0].toIntOrNull() ?: -1) to (x[1].toIntOrNull() ?: -1) else null }
+        .filter { it.first >= 0 && it.second > it.first }
+    fun okulDersKaydet(c: Context, s: String) = sp(c).edit().putString("okul_ders", s).apply()
     fun okulIzinli(c: Context): Set<String> = sp(c).getStringSet("okul_izinli", emptySet()) ?: emptySet()
     fun okulIzinliKaydet(c: Context, s: Set<String>) = sp(c).edit().putStringSet("okul_izinli", HashSet(s)).apply()
 

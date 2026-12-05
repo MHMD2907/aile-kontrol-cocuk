@@ -1,4 +1,4 @@
-// surum: 0.20.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
+// surum: 0.21.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
 package com.monur.aileebeveyn
 
 import android.annotation.SuppressLint
@@ -622,7 +622,7 @@ class CihazActivity : AppCompatActivity() {
         kr.addView(kapat)
 
         // Okul saati
-        kr.addView(T.yazi(this, "Okul saati (hafta ici, sadece izin verdiginiz uygulamalar acik)", 14f, T.SOLUK))
+        kr.addView(T.yazi(this, "Okul saati (hafta içi). Ders programı girerseniz teneffüs ve öğle arasında telefon açılır, derste kapanır.", 14f, T.SOLUK))
         val okul = LinearLayout(this)
         okul.orientation = LinearLayout.HORIZONTAL
         okul.setPadding(0, T.dp(this, 6), 0, T.dp(this, 4))
@@ -631,13 +631,14 @@ class CihazActivity : AppCompatActivity() {
         okul.addView(okulBasBtn, T.agirlik(0, T.dp(this, 6)))
         okul.addView(okulBitBtn, T.agirlik(T.dp(this, 6), 0))
         kr.addView(okul, T.genis())
+        kr.addView(T.buton(this, "Ders Programı (teneffüs / öğle arası)") { dersProgramiAc() }, T.genis())
         okulDurum = T.yazi(this, "", 13f, T.SOLUK)
         okulDurum.setPadding(0, T.dp(this, 4), 0, 0)
         kr.addView(okulDurum)
         val okulKapat = T.yazi(this, "Okul saatini kapat", 14f, T.KIRMIZI, true)
         okulKapat.setPadding(0, T.dp(this, 8), 0, T.dp(this, 18))
         okulKapat.setOnClickListener {
-            kaydet(hashMapOf("ayarlar.okulBas" to -1, "ayarlar.okulBit" to -1), "Okul saati kapatildi")
+            kaydet(hashMapOf<String, Any>("ayarlar.okulBas" to -1, "ayarlar.okulBit" to -1, "ayarlar.okulDers" to FieldValue.delete()), "Okul saati kapatıldı")
         }
         kr.addView(okulKapat)
 
@@ -917,7 +918,10 @@ class CihazActivity : AppCompatActivity() {
         val okBit = (a["okulBit"] as? Number)?.toInt() ?: -1
         okulBasBtn.text = if (okBas >= 0) "Baslangic  " + Yardim.dkYaz(okBas) else "Başlangıç seç"
         okulBitBtn.text = if (okBit >= 0) "Bitis  " + Yardim.dkYaz(okBit) else "Bitiş seç"
-        okulDurum.text = if (okBas >= 0 && okBit > okBas) "Açık (Pzt-Cuma): " + Yardim.dkYaz(okBas) + " - " + Yardim.dkYaz(okBit) else "Şu an kapalı (saat seçilmedi)"
+        val dersler = dersListesi(a)
+        okulDurum.text = if (dersler.isNotEmpty()) dersOzet(dersler)
+            else if (okBas >= 0 && okBit > okBas) "Pzt-Cuma " + Yardim.dkYaz(okBas) + " - " + Yardim.dkYaz(okBit) + " arası tümüyle kapalı (ders programı yok)"
+            else "Şu an kapalı (saat seçilmedi)"
         val maks = (a["istekMaks"] as? Number)?.toInt() ?: 3
         val ara = (a["istekAra"] as? Number)?.toInt() ?: 30
         istekSinirYazi.text = "Ek süre istekleri: " + (if (maks == 0) "kapalı" else "günde en fazla " + maks + ", arada en az " + ara + " dk")
@@ -1575,8 +1579,83 @@ class CihazActivity : AppCompatActivity() {
             val diger = (a[if (baslangic) "okulBit" else "okulBas"] as? Number)?.toInt() ?: -1
             val alanlar = hashMapOf<String, Any>((if (baslangic) "ayarlar.okulBas" else "ayarlar.okulBit") to deger)
             if (diger < 0) alanlar[if (baslangic) "ayarlar.okulBit" else "ayarlar.okulBas"] = if (baslangic) 15 * 60 else 8 * 60
+            if (dersListesi(a).isNotEmpty()) alanlar["ayarlar.okulDers"] = FieldValue.delete()
             kaydet(alanlar, "Okul saati kaydedildi")
         }, m / 60, m % 60, true).show()
+    }
+
+    private fun dersListesi(a: Map<*, *>): List<Pair<Int, Int>> =
+        ((a["okulDers"] as? List<*>)?.filterIsInstance<String>() ?: emptyList()).mapNotNull { p ->
+            val x = p.split("-"); if (x.size == 2) (x[0].toIntOrNull() ?: -1) to (x[1].toIntOrNull() ?: -1) else null
+        }.filter { it.first >= 0 && it.second > it.first }
+
+    private fun dersOzet(d: List<Pair<Int, Int>>): String {
+        val sb = StringBuilder("Pzt-Cuma, " + d.size + " ders:\n")
+        d.forEachIndexed { i, b ->
+            sb.append(i + 1).append(". ders  ").append(Yardim.dkYaz(b.first)).append(" - ").append(Yardim.dkYaz(b.second))
+            if (i < d.size - 1) {
+                val ara = d[i + 1].first - b.second
+                sb.append(if (ara >= 30) "\n   🍽 Öğle arası " + ara + " dk (açık)" else "\n   ☕ Teneffüs " + ara + " dk (açık)")
+            }
+            sb.append("\n")
+        }
+        return sb.toString().trimEnd()
+    }
+
+    private fun dersProgramiAc() {
+        val d = son ?: return
+        val a = Yardim.ayarlar(d)
+        val p = a["okulProg"] as? Map<*, *>
+        fun deger(k: String, v: Int) = (p?.get(k) as? Number)?.toInt() ?: v
+        var basDk = deger("bas", ((a["okulBas"] as? Number)?.toInt() ?: -1).let { if (it >= 0) it else 8 * 60 + 30 })
+        val kutu = LinearLayout(this)
+        kutu.orientation = LinearLayout.VERTICAL
+        val pd = T.dp(this, 20)
+        kutu.setPadding(pd, T.dp(this, 8), pd, 0)
+        val basBtn = T.ikinci(this, "İlk ders başlangıcı  " + Yardim.dkYaz(basDk)) {}
+        basBtn.setOnClickListener {
+            TimePickerDialog(this, { _, s, m -> basDk = s * 60 + m; basBtn.text = "İlk ders başlangıcı  " + Yardim.dkYaz(basDk) }, basDk / 60, basDk % 60, true).show()
+        }
+        kutu.addView(basBtn, T.genis())
+        fun alan(etiket: String, v: Int): EditText {
+            kutu.addView(T.yazi(this, etiket, 13f, T.SOLUK).also { it.setPadding(0, T.dp(this, 10), 0, 0) })
+            val e = EditText(this)
+            e.inputType = InputType.TYPE_CLASS_NUMBER
+            e.setText(v.toString())
+            kutu.addView(e, T.genis())
+            return e
+        }
+        val dersE = alan("Ders süresi (dk)", deger("ders", 40))
+        val tenE = alan("Teneffüs (dk)", deger("ten", 10))
+        val sayiE = alan("Günlük ders sayısı", deger("sayi", 7))
+        val ogleSonraE = alan("Öğle arası kaçıncı dersten sonra (0 = yok)", deger("ogleSonra", 4))
+        val ogleE = alan("Öğle arası süresi (dk)", deger("ogleDk", 45))
+        AlertDialog.Builder(this)
+            .setTitle("Ders Programı")
+            .setView(android.widget.ScrollView(this).also { it.addView(kutu) })
+            .setPositiveButton("Kaydet") { _, _ ->
+                val ders = (dersE.text.toString().toIntOrNull() ?: 40).coerceIn(10, 120)
+                val ten = (tenE.text.toString().toIntOrNull() ?: 10).coerceIn(0, 60)
+                val sayi = (sayiE.text.toString().toIntOrNull() ?: 7).coerceIn(1, 12)
+                val ogleSonra = (ogleSonraE.text.toString().toIntOrNull() ?: 0).coerceIn(0, sayi)
+                val ogleDk = (ogleE.text.toString().toIntOrNull() ?: 45).coerceIn(0, 120)
+                val bloklar = mutableListOf<String>()
+                var t = basDk
+                for (i in 1..sayi) {
+                    bloklar.add(t.toString() + "-" + (t + ders))
+                    t += ders
+                    if (i < sayi) t += if (i == ogleSonra && ogleDk > 0) ogleDk else ten
+                }
+                if (t > 24 * 60) { mesaj("Program gece yarısını geçiyor, değerleri kontrol edin"); return@setPositiveButton }
+                kaydet(hashMapOf<String, Any>(
+                    "ayarlar.okulDers" to bloklar,
+                    "ayarlar.okulBas" to basDk,
+                    "ayarlar.okulBit" to t,
+                    "ayarlar.okulProg" to hashMapOf("bas" to basDk, "ders" to ders, "ten" to ten, "sayi" to sayi, "ogleSonra" to ogleSonra, "ogleDk" to ogleDk)
+                ), "Ders programı kaydedildi: " + sayi + " ders, " + Yardim.dkYaz(basDk) + " - " + Yardim.dkYaz(t))
+            }
+            .setNegativeButton("Vazgeç", null)
+            .show()
     }
 
     private fun haritadaAc() {

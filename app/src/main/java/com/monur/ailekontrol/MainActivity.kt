@@ -224,7 +224,9 @@ class MainActivity : AppCompatActivity() {
         if (bas >= 0 && bit >= 0 && bas != bit) satirlar.add("Uyku saati: " + dkYaz(bas) + " - " + dkYaz(bit))
         val okBas = Ayarlar.okulBas(this)
         val okBit = Ayarlar.okulBit(this)
-        if (okBas >= 0 && okBit > okBas) satirlar.add("Okul saati (hafta ici): " + dkYaz(okBas) + " - " + dkYaz(okBit))
+        val dersler = Ayarlar.okulDers(this)
+        if (dersler.isNotEmpty()) satirlar.add("Okul (hafta içi): " + dersler.size + " ders, " + dkYaz(dersler.first().first) + " - " + dkYaz(dersler.last().second) + "\nTeneffüs ve öğle arasında açık")
+        else if (okBas >= 0 && okBit > okBas) satirlar.add("Okul saati (hafta içi): " + dkYaz(okBas) + " - " + dkYaz(okBit))
         if (Ayarlar.kilitli(this)) {
             if (Ayarlar.kilitIzinKalan(this, bugun) > 0)
                 satirlar.add("Ebeveynin " + Ayarlar.kilitIzinDk(this) + " dk izin verdi. Süre bitince cihaz tekrar kilitlenecek.")

@@ -1,4 +1,4 @@
-// surum: 1.0.1 - M-ONUR Aile Cocuk Kontrol - arka plan kontrol servisi (okul saati, uygulama limiti, caldir, yeni uygulama)
+// surum: 1.1.0 - M-ONUR Aile Cocuk Kontrol - arka plan kontrol servisi (okul saati, uygulama limiti, caldir, yeni uygulama)
 package com.monur.ailekontrol
 
 import android.app.NotificationChannel
@@ -331,7 +331,9 @@ class KontrolServisi : Service() {
             return "Uyku saati. Cihaz su an kullanima kapali."
         }
         if (okulSaatiMi() && !Ayarlar.okulIzinli(this).contains(pkg)) {
-            return "Okul saati. Bu uygulama okul saatinde kapali."
+            val bitis = dersBitis()
+            return if (bitis >= 0) "Ders saati. Teneffüste açılacak (" + String.format("%02d:%02d", bitis / 60, bitis % 60) + ")."
+            else "Okul saati. Bu uygulama okul saatinde kapalı."
         }
         val uygLimit = Ayarlar.uygLimit(this)[pkg]
         if (uygLimit != null && uygLimit > 0) {
@@ -370,13 +372,22 @@ class KontrolServisi : Service() {
     }
 
     private fun okulSaatiMi(): Boolean {
-        val bas = Ayarlar.okulBas(this)
-        val bit = Ayarlar.okulBit(this)
-        if (bas < 0 || bit < 0 || bas >= bit) return false
         if (Ayarlar.haftaSonu()) return false
         val cal = Calendar.getInstance()
         val simdi = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+        val dersler = Ayarlar.okulDers(this)
+        if (dersler.isNotEmpty()) return dersler.any { simdi >= it.first && simdi < it.second }
+        val bas = Ayarlar.okulBas(this)
+        val bit = Ayarlar.okulBit(this)
+        if (bas < 0 || bit < 0 || bas >= bit) return false
         return simdi >= bas && simdi < bit
+    }
+
+    // Su anki dersin bitis dakikasi (ders programi yoksa -1)
+    private fun dersBitis(): Int {
+        val cal = Calendar.getInstance()
+        val simdi = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+        return Ayarlar.okulDers(this).firstOrNull { simdi >= it.first && simdi < it.second }?.second ?: -1
     }
 
     private fun kategori(pkg: String): String {
