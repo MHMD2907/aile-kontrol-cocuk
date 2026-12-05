@@ -1,4 +1,4 @@
-// surum: 0.30.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
+// surum: 0.31.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
 package com.monur.aileebeveyn
 
 import android.annotation.SuppressLint
@@ -295,10 +295,7 @@ class CihazActivity : AppCompatActivity() {
 
     private val sayacRun = object : Runnable {
         override fun run() {
-            if (sayacTik && sayacSn > 0) {
-                sayacSn--
-                sayacYaz()
-            }
+            sayacYaz()
             zamanlayici.postDelayed(this, 1000)
         }
     }
@@ -312,7 +309,14 @@ class CihazActivity : AppCompatActivity() {
     }
 
     // Cember = sayac: limit varsa kalan sureyi saniye saniye gosterir
+    // Halka her saniye ortak hesaptan (Yardim) cizilir; kartla ayni deger
     private fun sayacYaz() {
+        val d = son ?: return
+        val hd = Yardim.halkaDegerleri(d)
+        halka.ayarla(hd.oran, hd.renk, hd.ust, hd.alt)
+    }
+
+    private fun sayacYazEski() {
         if (sayacSn < 0 || sayacToplamSn <= 0) return
         val oran = 1f - sayacSn.toFloat() / sayacToplamSn.toFloat()
         val renk = when {

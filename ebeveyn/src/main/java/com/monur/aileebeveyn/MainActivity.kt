@@ -1,4 +1,4 @@
-// surum: 0.6.0 - M-ONUR Aile Kontrol Ebeveyn - ana ekran (modern, bildirim)
+// surum: 0.20.0 - M-ONUR Aile Kontrol Ebeveyn - ana ekran (modern, bildirim)
 package com.monur.aileebeveyn
 
 import android.Manifest
@@ -33,6 +33,16 @@ class MainActivity : AppCompatActivity() {
     private var dinleyici: ListenerRegistration? = null
     private var sonCihazlar: List<DocumentSnapshot> = emptyList()
     private val zamanlayici = Handler(Looper.getMainLooper())
+    private val kartHalkalari = mutableListOf<Pair<Halka, DocumentSnapshot>>()
+    private val saniye = object : Runnable {
+        override fun run() {
+            for ((h, d) in kartHalkalari) {
+                val hd = Yardim.halkaDegerleri(d)
+                h.ayarla(hd.oran, hd.renk, hd.ust, hd.alt)
+            }
+            zamanlayici.postDelayed(this, 1000)
+        }
+    }
     private val tazele = object : Runnable {
         override fun run() {
             if (liste != null) listeyiCiz(sonCihazlar)
@@ -60,10 +70,13 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         zamanlayici.postDelayed(tazele, 30000)
+        zamanlayici.removeCallbacks(saniye)
+        zamanlayici.post(saniye)
     }
 
     override fun onPause() {
         zamanlayici.removeCallbacks(tazele)
+        zamanlayici.removeCallbacks(saniye)
         super.onPause()
     }
 
@@ -188,6 +201,7 @@ class MainActivity : AppCompatActivity() {
     private fun listeyiCiz(cihazlar: List<DocumentSnapshot>) {
         val l = liste ?: return
         l.removeAllViews()
+        kartHalkalari.clear()
         if (cihazlar.isEmpty()) {
             bilgi?.text = "CIHAZLAR"
             val k = T.kart(this)
@@ -220,6 +234,7 @@ class MainActivity : AppCompatActivity() {
         val h = Halka(this, 78)
         val hd = Yardim.halkaDegerleri(d)
         h.ayarla(hd.oran, hd.renk, hd.ust, hd.alt)
+        kartHalkalari.add(h to d)
         satir.addView(h)
 
         val sag = LinearLayout(this)
@@ -263,8 +278,8 @@ class MainActivity : AppCompatActivity() {
 
         val pil = d.getLong("pil")
         val limit = Yardim.limit(d)
-        val alt = "Bugun " + Yardim.sure(Yardim.bugunDk(d)) +
-            "  ·  " + (if (limit > 0) "Limit " + Yardim.sure(limit.toLong()) else "Limitsiz") +
+        val alt = "Bugün " + Yardim.sure(Yardim.bugunDk(d)) + " kullanıldı" +
+            (if (Yardim.kilitli(d)) "" else "  ·  " + (if (limit > 0) "Limit " + Yardim.sure(limit.toLong()) else "Süre sınırı yok")) +
             (if (pil != null) "  ·  Pil %" + pil else "")
         sag.addView(T.yazi(this, alt, 13f, T.SOLUK))
 

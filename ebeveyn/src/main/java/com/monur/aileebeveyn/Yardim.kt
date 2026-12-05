@@ -117,25 +117,54 @@ object Yardim {
         return dk - (bugunDk(d) - baz).coerceAtLeast(0L)
     }
 
+    fun ssFormat(sn: Long): String {
+        val x = if (sn < 0) 0 else sn
+        val sa = x / 3600
+        val dk = (x % 3600) / 60
+        val s = x % 60
+        return if (sa > 0) String.format("%d:%02d:%02d", sa, dk, s) else String.format("%02d:%02d", dk, s)
+    }
+
+    // Tek hesap: kart ve detay ekrani ayni degeri gosterir. Cocuk telefonunun son bildirdigi
+    // kullanim (saniye) + o andan beri gecen sure (sadece sure sayiliyorsa) kullanilir.
     fun halkaDegerleri(d: DocumentSnapshot): HalkaDeger {
-        if (kilitli(d)) {
-            val k = kilitIzinKalan(d)
-            val dk = kilitIzinDk(d)
-            return if (k > 0 && dk > 0) HalkaDeger(1f - k.toFloat() / dk.toFloat(), if (k <= 5) T.TURUNCU else T.YESIL, saat(k), "izin kalan")
-            else HalkaDeger(1f, T.KIRMIZI, "🔒", "kilitli")
-        }
-        val bugun = bugunDk(d)
-        val limit = limitBugun(d)
-        if (limit <= 0) return HalkaDeger(0f, T.ANA, saat(bugun), "bugün kullanım")
-        val toplam = limit + ekDk(d)
-        val oran = bugun.toFloat() / toplam.toFloat()
-        val renk = when {
-            oran >= 1f -> T.KIRMIZI
-            oran >= 0.75f -> T.TURUNCU
+        val simdi = System.currentTimeMillis()
+        val ekranAcik = d.getBoolean("ekranAcik") ?: true
+        val sayiyor = d.getBoolean("sayiyor") ?: ekranAcik
+        val cevrim = cevrimici(d)
+        val canli = cevrim && ekranAcik && sayiyor
+        val bugunSn0 = d.getLong("bugunSn") ?: bugunDk(d) * 60L
+        val gecen = if (canli) ((simdi - (d.getLong("sonGorulme") ?: simdi)) / 1000L).coerceIn(0L, 150L) else 0L
+        val bugunSn = bugunSn0 + gecen
+        val durdu = if (!cevrim) "çevrimdışı" else if (!ekranAcik) "ekran kapalı · durdu" else if (!sayiyor) "beklemede · durdu" else ""
+        fun renkSec(kalanSn: Long, oran: Float) = when {
+            kalanSn <= 0 -> T.KIRMIZI
+            kalanSn <= 300 || oran >= 0.75f -> T.TURUNCU
             else -> T.YESIL
         }
-        val kalan = toplam - bugun
-        return if (kalan > 0) HalkaDeger(oran, renk, saat(kalan), "kalan süre") else HalkaDeger(1f, T.KIRMIZI, "0:00", "süre doldu")
+        if (kilitli(d)) {
+            val a = ayarlar(d)
+            val dk = kilitIzinDk(d)
+            val gun = (a["kilitIzinGun"] as? Number)?.toInt() ?: 0
+            val baz = (a["kilitIzinBaz"] as? Number)?.toLong() ?: 0L
+            if (dk > 0 && gun == bugun()) {
+                val toplam = dk * 60L
+                val kalan = (toplam - (bugunSn - baz * 60L).coerceAtLeast(0L)).coerceAtLeast(0L)
+                if (kalan > 0) {
+                    val oran = 1f - kalan.toFloat() / toplam.toFloat()
+                    return HalkaDeger(oran, renkSec(kalan, oran), ssFormat(kalan), if (durdu.isNotEmpty()) durdu else "izin kalan")
+                }
+                return HalkaDeger(1f, T.KIRMIZI, "🔒", "süre bitti · kilitli")
+            }
+            return HalkaDeger(1f, T.KIRMIZI, "🔒", "kilitli")
+        }
+        val limit = limitBugun(d)
+        if (limit <= 0) return HalkaDeger(0f, T.ANA, saat(bugunSn / 60L), "bugün kullanım")
+        val toplam = (limit + ekDk(d)) * 60L
+        val kalan = (toplam - bugunSn).coerceAtLeast(0L)
+        if (kalan <= 0) return HalkaDeger(1f, T.KIRMIZI, "00:00", "süre doldu")
+        val oran = 1f - kalan.toFloat() / toplam.toFloat()
+        return HalkaDeger(oran, renkSec(kalan, oran), ssFormat(kalan), if (durdu.isNotEmpty()) durdu else "kalan süre")
     }
 }
 
