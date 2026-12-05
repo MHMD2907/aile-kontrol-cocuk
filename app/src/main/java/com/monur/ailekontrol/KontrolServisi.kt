@@ -1,4 +1,4 @@
-// surum: 1.7.0 - M-ONUR Aile Cocuk Kontrol - arka plan kontrol servisi (okul saati, uygulama limiti, caldir, yeni uygulama)
+// surum: 1.8.0 - M-ONUR Aile Cocuk Kontrol - arka plan kontrol servisi (okul saati, uygulama limiti, caldir, yeni uygulama)
 package com.monur.ailekontrol
 
 import android.app.NotificationChannel
@@ -132,6 +132,7 @@ class KontrolServisi : Service() {
 
     companion object {
         @Volatile var ornek: KontrolServisi? = null
+        const val GENEL = "com.monur.genel.kontrol"
     }
 
     // Kucuk penceredeki (PiP) uygulama kapatilmali mi
@@ -144,8 +145,11 @@ class KontrolServisi : Service() {
         }
         // Pencerenin sahibi gorunmuyorsa: son engellenen uygulama hala engelliyse ya da telefon tamamen kapaliysa
         val ep = engelliPaket
-        return (ep != null && engelSebebi(ep) != null) || engelSebebi("com.monur.genel.kontrol") != null
+        return (ep != null && engelSebebi(ep) != null) || engelSebebi(GENEL) != null
     }
+
+    // Telefon su an tamamen kapali mi (kilit, uyku, ders, gunluk sure). null = acik
+    fun genelEngel(): String? = engelSebebi(GENEL)
 
     fun sesiDurdurDisaridan() {
         if (System.currentTimeMillis() - sonSesKes > 3000) sesiKes()
@@ -213,10 +217,12 @@ class KontrolServisi : Service() {
         val bugun = bugunToplamDk()
         val metin: String
         val baslik: String
-        if (Ayarlar.kilitli(this)) {
-            val k = Ayarlar.kilitIzinKalan(this, bugun)
-            if (k > 0) { baslik = "İzin verilen süre: " + saatYaz(k) + " kaldı"; metin = "Süre bitince cihaz tekrar kilitlenecek" }
-            else { baslik = "Cihaz kilitli"; metin = "Ebeveyn cihazı kilitledi" }
+        val izinSn = Ayarlar.izinKalanSn(this)
+        if (izinSn > 0) {
+            baslik = "Ebeveynin izin verdiği süre: " + saatYaz((izinSn + 59) / 60) + " kaldı"
+            metin = if (Ayarlar.kilitli(this)) "Süre bitince cihaz tekrar kilitlenecek" else "Süre bitince normal kurallar devam eder"
+        } else if (Ayarlar.kilitli(this)) {
+            baslik = "Cihaz kilitli"; metin = "Ebeveyn cihazı kilitledi"
         } else {
             val limit = Ayarlar.etkinLimitDk(this)
             if (limit > 0) {
@@ -271,9 +277,37 @@ class KontrolServisi : Service() {
         if (!Ayarlar.bagli(this)) return
         if (dinleyici == null) {
             if (dinleyiciKuruluyor) return
+            if (System.currentTimeMillis() - sonDinleyiciHata < 60000L) return
             dinleyiciKuruluyor = true
             Bulut.girisYap(this, {
-                dinleyici = Senkron.cihazRef(this).addSnapshotListener { d, _ ->
+                if (Ayarlar.uyeKayitli(this) != Ayarlar.aileId(this)) {
+                    // Guvenlik kurallari icin bu telefonu aileye uye olarak kaydet (bir kez), sonra dinlemeye basla
+                    Bulut.uyeOl(Ayarlar.aileId(this), null, "cocuk", {
+                        Ayarlar.uyeKayitliKaydet(this, Ayarlar.aileId(this))
+                        dinleyiciKur()
+                    }, { dinleyiciKur() })
+                } else {
+                    dinleyiciKur()
+                }
+            }, {
+                dinleyiciKuruluyor = false
+            })
+            return
+        }
+        bulutDongu()
+    }
+
+    private var sonDinleyiciHata = 0L
+
+    private fun dinleyiciKur() {
+                dinleyici = Senkron.cihazRef(this).addSnapshotListener { d, hata ->
+                    if (hata != null) {
+                        // Yetki/baglanti hatasinda dinleyici durur: biraz sonra yeniden kurulsun
+                        dinleyici?.remove()
+                        dinleyici = null
+                        sonDinleyiciHata = System.currentTimeMillis()
+                        return@addSnapshotListener
+                    }
                     if (d != null && d.exists()) {
                         Senkron.uzakAyarUygula(this, d)
                         val istek = d.getLong("konumIste") ?: 0L
@@ -296,11 +330,9 @@ class KontrolServisi : Service() {
                     }
                 }
                 dinleyiciKuruluyor = false
-            }, {
-                dinleyiciKuruluyor = false
-            })
-            return
-        }
+    }
+
+    private fun bulutDongu() {
         val simdi = System.currentTimeMillis()
         canliKontrol()
         val ekranAcik = (getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isInteractive
@@ -340,9 +372,18 @@ class KontrolServisi : Service() {
     // Bir izin kapanirsa olay gecmisine yaz (ebeveyne bildirim gider)
     private fun izinDegisimKontrol() {
         val simdi = Izinler.ozet(this)
-        val onceki = sonIzinler
+        var onceki = sonIzinler
         sonIzinler = simdi
-        if (onceki == null) return
+        if (onceki == null) {
+            // Servis yeniden basladiysa son kaydedilen durumla karsilastir
+            val kayit = Ayarlar.sonIzinOzet(this)
+            if (kayit.isEmpty()) {
+                Ayarlar.sonIzinOzetKaydet(this, izinYazi(simdi))
+                return
+            }
+            onceki = kayit.split(",").mapNotNull { val x = it.split("="); if (x.size == 2) x[0] to (x[1] == "1") else null }.toMap()
+        }
+        Ayarlar.sonIzinOzetKaydet(this, izinYazi(simdi))
         val adlar = mapOf("kullanim" to "Kullanım erişimi", "ustte" to "Üstte gösterme", "konum" to "Konum izni", "koruma" to "Silme koruması", "erisim" to "Gelişmiş koruma")
         for ((k, ad) in adlar) {
             if (onceki[k] == true && simdi[k] == false) {
@@ -354,6 +395,9 @@ class KontrolServisi : Service() {
         if (simdi["koruma"] == true) Ayarlar.korumaSerbestKaydet(this, false)
         if (simdi["kullanim"] == true && simdi["ustte"] == true && (simdi["koruma"] == true || Ayarlar.korumaSerbest(this))) Ayarlar.kurcalamaKaydet(this, false)
     }
+
+    private fun izinYazi(m: Map<String, Any>): String =
+        m.entries.joinToString(",") { it.key + "=" + (if (it.value == true) "1" else "0") }
 
     // Ebeveyn "Telefonu Caldir" dedi: sessizde olsa bile 30 sn alarm cal
     private fun telefonuCaldir() {
@@ -398,14 +442,15 @@ class KontrolServisi : Service() {
 
     // Limit dolmadan 5 dk kala bir kez uyar
     private fun sureUyariKontrol() {
-        // Kilitliyken verilen sure bitmek uzere
-        if (Ayarlar.kilitli(this) && Ayarlar.kilitIzinDk(this) > 0) {
-            val k = Ayarlar.kilitIzinKalan(this, bugunToplamDk())
+        // Ebeveynin verdigi gecici izin bitmek uzere
+        if (Ayarlar.izinBugunVerildi(this)) {
+            val k = (Ayarlar.izinKalanSn(this) + 59) / 60
             val z = Ayarlar.kilitIzinZaman(this)
             if (k in 1..5 && Ayarlar.uyariIzinZaman(this) != z) {
                 Ayarlar.uyariIzinZamanKaydet(this, z)
-                uyariBildir(12, "Süren bitiyor", k.toString() + " dakika kaldı. Süre bitince cihaz tekrar kilitlenecek.")
+                uyariBildir(12, "Süren bitiyor", k.toString() + " dakika kaldı. " + (if (Ayarlar.kilitli(this)) "Süre bitince cihaz tekrar kilitlenecek." else "Süre bitince normal kurallar devam eder."))
             }
+            if (Ayarlar.izinKalanSn(this) > 0) return
         }
         val limit = Ayarlar.etkinLimitDk(this)
         if (limit <= 0) return
@@ -491,6 +536,7 @@ class KontrolServisi : Service() {
             Senkron.sayiyor = sayiyorSimdi
             sonDurum = System.currentTimeMillis()
             toplamZaman = 0L
+            Kullanim.sifirla()
             try { Senkron.durumGonder(this) } catch (e: Exception) {}
         }
         // Engellenen uygulama kucuk pencerede (resim icinde resim) calmaya devam etmesin:
@@ -504,14 +550,14 @@ class KontrolServisi : Service() {
                 sesiKes()
             }
         }
-        if (System.currentTimeMillis() - sonPip > 2000 && (engelliPaket != null || engelSebebi("com.monur.genel.kontrol") != null)) {
+        if (System.currentTimeMillis() - sonPip > 2000 && (engelliPaket != null || engelSebebi(GENEL) != null)) {
             sonPip = System.currentTimeMillis()
             ErisimServisi.ornek?.pipKontrol()
         }
         // Telefon tamamen kapaliyken (kilit, uyku, ders, sure bitti) arka planda/kucuk pencerede ses caliyorsa durdur
         if ((pkg == packageName || pkg == anaEkranPaketi()) && System.currentTimeMillis() - sonSesKes > 3000) {
             val am = getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
-            if (am.isMusicActive && engelSebebi("com.monur.genel.kontrol") != null) sesiKes()
+            if (am.isMusicActive && engelSebebi(GENEL) != null) sesiKes()
         }
         if (pkg == packageName) return
         if (pkg == anaEkranPaketi()) return
@@ -522,6 +568,7 @@ class KontrolServisi : Service() {
         val i = Intent(this, EngelActivity::class.java)
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         i.putExtra("sebep", sebep)
+        i.putExtra("sure", genelEngel() != null) // telefon genel olarak kapaliysa ek sure istenebilir
         startActivity(i)
         engelliPaket = pkg
         sesiKes()
@@ -566,54 +613,45 @@ class KontrolServisi : Service() {
 
     private fun engelSebebi(pkg: String): String? {
         if (System.currentTimeMillis() < Ayarlar.geciciIzinBitis(this)) return null
-        if (Ayarlar.onayBekleyen(this).contains(pkg)) return "Bu uygulama yeni yüklendi. Ebeveyn onaylayınca açılacak."
-        if (Ayarlar.kilitli(this)) {
-            val izinKalan = Ayarlar.kilitIzinKalan(this, bugunToplamDk())
-            if (izinKalan <= 0) {
-                return if (Ayarlar.kilitIzinDk(this) > 0 && Ayarlar.kilitIzinGun(this) == Ayarlar.bugunKod())
-                    "Verilen süre bitti. Cihaz tekrar kilitlendi."
-                else
-                    "Cihaz ebeveyn tarafından kilitlendi."
+        val genel = pkg == GENEL
+        // Her zaman gecerli olanlar: onay bekleyen yeni uygulama, korunan ayar sayfalari, engelli uygulama
+        if (!genel) {
+            if (Ayarlar.onayBekleyen(this).contains(pkg)) return "Bu uygulama yeni yüklendi. Ebeveyn onaylayınca açılacak."
+            if (Ayarlar.pinVar(this) && pinKorumali.contains(pkg)) return "Bu bölüm ebeveyn PIN'i ile korunuyor."
+            if (Ayarlar.pinVar(this) && ayarPaketleri.contains(pkg)) {
+                val sinif = (mevcutSinif ?: "").lowercase()
+                if (kritikSayfalar.any { sinif.contains(it) })
+                    return "Bu ayar sayfası ebeveyn PIN'i ile korunuyor. Telefonun diğer ayarlarını kullanabilirsin."
             }
+            if (Ayarlar.engelliler(this).contains(pkg)) return "Bu uygulama ebeveyn tarafından engellendi."
         }
-        if (Ayarlar.pin(this).isNotEmpty() && pinKorumali.contains(pkg)) {
-            return "Bu bölüm ebeveyn PIN'i ile korunuyor."
+        // Ebeveynin verdigi gecici izin suruyorsa zaman kurallari (kilit, uyku, ders, sureler) askida
+        if (Ayarlar.izinKalanSn(this) > 0) return null
+        if (Ayarlar.kilitli(this)) {
+            return if (Ayarlar.izinBugunVerildi(this)) "Verilen süre bitti. Cihaz tekrar kilitlendi."
+            else "Cihaz ebeveyn tarafından kilitlendi."
         }
-        if (Ayarlar.pin(this).isNotEmpty() && ayarPaketleri.contains(pkg)) {
-            val sinif = (mevcutSinif ?: "").lowercase()
-            if (kritikSayfalar.any { sinif.contains(it) })
-                return "Bu ayar sayfası ebeveyn PIN'i ile korunuyor. Telefonun diğer ayarlarını kullanabilirsin."
-        }
-        if (Ayarlar.engelliler(this).contains(pkg)) {
-            return "Bu uygulama ebeveyn tarafindan engellendi."
-        }
-        if (yatisSaatiMi()) {
-            return "Uyku saati. Cihaz su an kullanima kapali."
-        }
-        if (okulSaatiMi() && !Ayarlar.okulIzinli(this).contains(pkg)) {
+        if (yatisSaatiMi()) return "Uyku saati. Telefon şu an kullanıma kapalı."
+        if (okulSaatiMi() && (genel || !Ayarlar.okulIzinli(this).contains(pkg))) {
             val bitis = dersBitis()
             return if (bitis >= 0) "Ders saati. Teneffüste açılacak (" + String.format("%02d:%02d", bitis / 60, bitis % 60) + ")."
             else "Okul saati. Bu uygulama okul saatinde kapalı."
         }
+        val limit = Ayarlar.etkinLimitDk(this)
+        if (limit > 0 && bugunToplamDk() >= limit) return "Bugünkü ekran süren doldu (" + Senkron.sureYaz(limit.toLong()) + ")."
+        if (genel) return null
         val uygLimit = Ayarlar.uygLimit(this)[pkg]
         if (uygLimit != null && uygLimit > 0) {
             bugunToplamDk()
-            if ((uygOnbellek[pkg] ?: 0L) >= uygLimit) {
-                return Senkron.etiket(this, pkg) + " icin bugunku sure doldu (" + uygLimit + " dk)."
-            }
+            if ((uygOnbellek[pkg] ?: 0L) >= uygLimit) return Senkron.etiket(this, pkg) + " için bugünkü süre doldu (" + Senkron.sureYaz(uygLimit.toLong()) + ")."
         }
-        bugunToplamDk() // onbellekleri tazele
         val kat = kategori(pkg)
         if (kat == "oyun") {
             val ol = Ayarlar.oyunLimit(this)
-            if (ol > 0 && (kategoriOnbellek["oyun"] ?: 0L) >= ol) return "Bugunku oyun suresi doldu (" + ol + " dk)."
+            if (ol > 0 && (kategoriOnbellek["oyun"] ?: 0L) >= ol) return "Bugünkü oyun süresi doldu (" + Senkron.sureYaz(ol.toLong()) + ")."
         } else if (kat == "sosyal") {
             val sl = Ayarlar.sosyalLimit(this)
-            if (sl > 0 && (kategoriOnbellek["sosyal"] ?: 0L) >= sl) return "Bugunku sosyal medya suresi doldu (" + sl + " dk)."
-        }
-        val limit = Ayarlar.etkinLimitDk(this)
-        if (limit > 0 && bugunToplamDk() >= limit) {
-            return "Bugunku ekran suren doldu (" + limit + " dk)."
+            if (sl > 0 && (kategoriOnbellek["sosyal"] ?: 0L) >= sl) return "Bugünkü sosyal medya süresi doldu (" + Senkron.sureYaz(sl.toLong()) + ")."
         }
         return null
     }
@@ -665,30 +703,21 @@ class KontrolServisi : Service() {
         }
     }
 
+    // Ortak kesin hesap (Kullanim); uygulama ve grup sureleri de buradan
     private fun bugunToplamDk(): Long {
         val simdi = System.currentTimeMillis()
-        if (simdi - toplamZaman > 30000) {
+        if (simdi - toplamZaman > 10000) {
             toplamZaman = simdi
-            val cal = Calendar.getInstance()
-            cal.set(Calendar.HOUR_OF_DAY, 0)
-            cal.set(Calendar.MINUTE, 0)
-            cal.set(Calendar.SECOND, 0)
-            cal.set(Calendar.MILLISECOND, 0)
-            val usm = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-            val ana = anaEkranPaketi()
-            var toplam = 0L
+            val k = Kullanim.bugun(this, 5)
             val uyg = HashMap<String, Long>()
             val kat = HashMap<String, Long>()
-            for (u in usm.queryAndAggregateUsageStats(cal.timeInMillis, simdi).values) {
-                if (u.packageName != packageName && u.packageName != ana) {
-                    toplam += u.totalTimeInForeground
-                    val dk = u.totalTimeInForeground / 60000
-                    uyg[u.packageName] = dk
-                    val g = kategori(u.packageName)
-                    if (g.isNotEmpty()) kat[g] = (kat[g] ?: 0L) + dk
-                }
+            for ((p, ms) in k.uygMs) {
+                val dk = ms / 60000
+                uyg[p] = dk
+                val g = kategori(p)
+                if (g.isNotEmpty()) kat[g] = (kat[g] ?: 0L) + dk
             }
-            toplamOnbellek = toplam / 60000
+            toplamOnbellek = k.toplamMs / 60000
             uygOnbellek = uyg
             kategoriOnbellek = kat
         }

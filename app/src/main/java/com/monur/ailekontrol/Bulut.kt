@@ -1,4 +1,4 @@
-// surum: 0.7.0 - M-ONUR Aile Cocuk Kontrol - Firebase baglantisi
+// surum: 0.8.0 - M-ONUR Aile Cocuk Kontrol - Firebase baglantisi
 package com.monur.ailekontrol
 
 import android.content.Context
@@ -49,4 +49,35 @@ object Bulut {
     }
 
     fun db(): FirebaseFirestore = FirebaseFirestore.getInstance()
+
+    // Bu telefonu aileye uye olarak kaydet. Guvenlik kurallari aile verisine sadece uyelerin
+    // erismesine izin verir. kod: gecerli eslestirme/davet kodu (yoksa kurucu veya gecis donemi).
+    fun uyeOl(aileId: String, kod: String?, rol: String, sonra: () -> Unit, hata: (String) -> Unit = {}) {
+        val uid = FirebaseAuth.getInstance().currentUser?.uid
+        if (uid == null || aileId.isEmpty()) {
+            hata("Giriş yapılamadı")
+            return
+        }
+        val ref = db().collection("aileler").document(aileId).collection("uyeler").document(uid)
+        ref.get()
+            .addOnSuccessListener { d ->
+                if (d.exists()) {
+                    sonra()
+                } else {
+                    val veri = hashMapOf<String, Any>("rol" to rol, "zaman" to System.currentTimeMillis())
+                    if (kod != null) veri["kod"] = kod
+                    ref.set(veri)
+                        .addOnSuccessListener { sonra() }
+                        .addOnFailureListener { hata(it.message ?: "Üyelik kaydı yapılamadı") }
+                }
+            }
+            .addOnFailureListener {
+                // Eski kurallarda uyeler okunamayabilir: yine de yazmayi dene
+                val veri = hashMapOf<String, Any>("rol" to rol, "zaman" to System.currentTimeMillis())
+                if (kod != null) veri["kod"] = kod
+                ref.set(veri)
+                    .addOnSuccessListener { sonra() }
+                    .addOnFailureListener { e -> hata(e.message ?: "Üyelik kaydı yapılamadı") }
+            }
+    }
 }

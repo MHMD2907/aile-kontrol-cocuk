@@ -1,4 +1,4 @@
-// surum: 1.0.0 - M-ONUR Aile Cocuk Kontrol - ayarlar (ek sure, istek siniri, okul, bolgeler, uygulama limiti)
+// surum: 1.1.0 - M-ONUR Aile Cocuk Kontrol - ayarlar (ek sure, istek siniri, okul, bolgeler, uygulama limiti)
 package com.monur.ailekontrol
 
 import android.content.Context
@@ -12,8 +12,22 @@ object Ayarlar {
 
     private fun sp(c: Context) = c.getSharedPreferences("aile_ayarlar", Context.MODE_PRIVATE)
 
-    fun pin(c: Context): String = sp(c).getString("pin", "") ?: ""
-    fun pinKaydet(c: Context, p: String) = sp(c).edit().putString("pin", p).apply()
+    // PIN sadece ozet (SHA-256) olarak tutulur; duz PIN ne telefonda ne bulutta saklanir
+    fun pinOzet(pin: String): String {
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        return md.digest(("monur-aile:" + pin).toByteArray()).joinToString("") { "%02x".format(it) }
+    }
+    fun pinHash(c: Context): String {
+        val eski = sp(c).getString("pin", "") ?: ""
+        if (eski.isNotEmpty()) { // eski surumden kalan duz PIN'i ozete cevir
+            sp(c).edit().putString("pin_hash", pinOzet(eski)).remove("pin").apply()
+        }
+        return sp(c).getString("pin_hash", "") ?: ""
+    }
+    fun pinVar(c: Context): Boolean = pinHash(c).isNotEmpty()
+    fun pinDogru(c: Context, pin: String): Boolean = pinVar(c) && pinOzet(pin) == pinHash(c)
+    fun pinKaydet(c: Context, p: String) = sp(c).edit().putString("pin_hash", pinOzet(p)).remove("pin").apply()
+    fun pinHashKaydet(c: Context, h: String) = sp(c).edit().putString("pin_hash", h).remove("pin").apply()
 
     // 0 = limitsiz
     fun gunlukLimitDk(c: Context): Int = sp(c).getInt("limit_dk", 0)
@@ -36,18 +50,28 @@ object Ayarlar {
     fun kilitli(c: Context): Boolean = sp(c).getBoolean("kilitli", false)
     fun kilitliKaydet(c: Context, k: Boolean) = sp(c).edit().putBoolean("kilitli", k).apply()
 
-    // Kilitliyken ebeveynin verdigi gecici kullanim izni (kullanim dakikasi bazli)
+    // Ebeveynin "Ek Sure Ver" ile verdigi gecici izin: kilit, uyku, ders ve sure sinirlarini
+    // verilen dakika kadar (gercek kullanim) askiya alir, bitince kurallar kaldigi yerden devam eder.
+    // Baslangic noktasi (bazSn) izin TELEFONA ULASTIGI anda telefonun kendi kullanimindan alinir.
     fun kilitIzinDk(c: Context): Int = sp(c).getInt("kilit_izin_dk", 0)
-    fun kilitIzinBaz(c: Context): Long = sp(c).getLong("kilit_izin_baz", 0L)
+    fun kilitIzinBazSn(c: Context): Long = sp(c).getLong("kilit_izin_baz_sn", 0L)
     fun kilitIzinGun(c: Context): Int = sp(c).getInt("kilit_izin_gun", 0)
     fun kilitIzinZaman(c: Context): Long = sp(c).getLong("kilit_izin_zaman", 0L)
-    fun kilitIzinKaydet(c: Context, dk: Int, baz: Long, gun: Int, zaman: Long) =
-        sp(c).edit().putInt("kilit_izin_dk", dk).putLong("kilit_izin_baz", baz).putInt("kilit_izin_gun", gun).putLong("kilit_izin_zaman", zaman).apply()
-    fun kilitIzinKalan(c: Context, bugunKullanilan: Long): Long {
+    fun kilitIzinKaydet(c: Context, dk: Int, gun: Int, zaman: Long) {
+        val e = sp(c).edit().putInt("kilit_izin_dk", dk).putInt("kilit_izin_gun", gun)
+        if (zaman != kilitIzinZaman(c)) {
+            e.putLong("kilit_izin_zaman", zaman)
+            e.putLong("kilit_izin_baz_sn", if (dk > 0) { Kullanim.sifirla(); Kullanim.bugunSn(c) } else 0L)
+        }
+        e.apply()
+    }
+    // Kalan izin (saniye), 0 = izin yok/bitti
+    fun izinKalanSn(c: Context, bugunSn: Long = Kullanim.bugunSn(c)): Long {
         val dk = kilitIzinDk(c)
         if (dk <= 0 || kilitIzinGun(c) != bugunKod()) return 0L
-        return dk - (bugunKullanilan - kilitIzinBaz(c)).coerceAtLeast(0L)
+        return (dk * 60L - (bugunSn - kilitIzinBazSn(c)).coerceAtLeast(0L)).coerceAtLeast(0L)
     }
+    fun izinBugunVerildi(c: Context): Boolean = kilitIzinDk(c) > 0 && kilitIzinGun(c) == bugunKod()
     fun uyariIzinZaman(c: Context): Long = sp(c).getLong("uyari_izin_zaman", 0L)
     fun uyariIzinZamanKaydet(c: Context, t: Long) = sp(c).edit().putLong("uyari_izin_zaman", t).apply()
 
@@ -140,6 +164,15 @@ object Ayarlar {
     // Ebeveyn korumayi bilerek kaldirdiysa bu kurcalama sayilmaz
     fun korumaSerbest(c: Context): Boolean = sp(c).getBoolean("koruma_serbest", false)
     fun korumaSerbestKaydet(c: Context, b: Boolean) = sp(c).edit().putBoolean("koruma_serbest", b).apply()
+    // Gelismis koruma uyarisini cocuk ekraninda gizle
+    fun erisimUyariGizli(c: Context): Boolean = sp(c).getBoolean("erisim_uyari_gizli", false)
+    fun erisimUyariGizliKaydet(c: Context) = sp(c).edit().putBoolean("erisim_uyari_gizli", true).apply()
+    // Aileye uye kaydi yapildi mi (guvenlik kurallari icin)
+    fun uyeKayitli(c: Context): String = sp(c).getString("uye_kayitli", "") ?: ""
+    fun uyeKayitliKaydet(c: Context, s: String) = sp(c).edit().putString("uye_kayitli", s).apply()
+    // Son bilinen izin durumu (servis yeniden baslasa da kurcalama yakalansin)
+    fun sonIzinOzet(c: Context): String = sp(c).getString("son_izin_ozet", "") ?: ""
+    fun sonIzinOzetKaydet(c: Context, s: String) = sp(c).edit().putString("son_izin_ozet", s).apply()
     fun kurcalama(c: Context): Boolean = sp(c).getBoolean("kurcalama", false)
     fun kurcalamaKaydet(c: Context, b: Boolean) = sp(c).edit().putBoolean("kurcalama", b).apply()
     fun sonIstekCevap(c: Context): Long = sp(c).getLong("son_istek_cevap", 0L)
@@ -216,7 +249,7 @@ fun pinSor(a: AppCompatActivity, basarili: () -> Unit) {
         .setTitle("Ebeveyn PIN")
         .setView(et)
         .setPositiveButton("Tamam") { _, _ ->
-            if (et.text.toString() == Ayarlar.pin(a)) {
+            if (Ayarlar.pinDogru(a, et.text.toString())) {
                 basarili()
             } else {
                 Toast.makeText(a, "PIN hatali", Toast.LENGTH_SHORT).show()

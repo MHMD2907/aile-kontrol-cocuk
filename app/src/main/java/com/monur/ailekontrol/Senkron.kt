@@ -1,4 +1,4 @@
-// surum: 1.3.0 - M-ONUR Aile Cocuk Kontrol - bulut senkronizasyonu (istek siniri, bolgeler, olaylar, gecmis)
+// surum: 1.4.0 - M-ONUR Aile Cocuk Kontrol - bulut senkronizasyonu (istek siniri, bolgeler, olaylar, gecmis)
 package com.monur.ailekontrol
 
 import android.Manifest
@@ -40,7 +40,10 @@ object Senkron {
                 } else if (System.currentTimeMillis() - zaman > 15 * 60000L) {
                     sonuc(false, "Kodun suresi dolmus. Yeni kod alin.")
                 } else {
+                    // Once aileye uye ol (guvenlik kurallari sadece uyelere izin verir)
+                    val devam = { uyeOldu: Boolean ->
                     Ayarlar.eslesmeKaydet(c, aileId, ad)
+                    if (uyeOldu) Ayarlar.uyeKayitliKaydet(c, aileId)
                     val veri = hashMapOf<String, Any>(
                         "ad" to ad,
                         "model" to (Build.MANUFACTURER + " " + Build.MODEL),
@@ -56,8 +59,11 @@ object Senkron {
                         }
                         .addOnFailureListener {
                             Ayarlar.eslesmeKaydet(c, "", "")
-                            sonuc(false, it.message ?: "Yazma hatasi")
+                            sonuc(false, it.message ?: "Yazma hatası")
                         }
+                    }
+                    // Kurallar henuz guncellenmediyse uyelik yazilamaz; eslestirme yine de devam eder
+                    Bulut.uyeOl(aileId, kod, "cocuk", { devam(true) }, { devam(false) })
                 }
             }.addOnFailureListener { sonuc(false, it.message ?: "Okuma hatasi") }
         }, { sonuc(false, it) })
@@ -69,7 +75,7 @@ object Senkron {
         "yatisBit" to Ayarlar.yatisBit(c),
         "engelli" to Ayarlar.engelliler(c).toList(),
         "kilitli" to Ayarlar.kilitli(c),
-        "pin" to Ayarlar.pin(c),
+        "pinHash" to Ayarlar.pinHash(c),
         "filtre" to Ayarlar.filtre(c)
     )
 
@@ -77,7 +83,7 @@ object Senkron {
     fun pinGonder(c: Context) {
         if (!Ayarlar.bagli(c)) return
         Bulut.girisYap(c, {
-            cihazRef(c).set(hashMapOf("ayarlar" to hashMapOf("pin" to Ayarlar.pin(c))), SetOptions.merge())
+            cihazRef(c).update(mapOf<String, Any>("ayarlar.pinHash" to Ayarlar.pinHash(c), "ayarlar.pin" to FieldValue.delete()))
         })
     }
 
@@ -107,11 +113,18 @@ object Senkron {
         Ayarlar.kilitIzinKaydet(
             c,
             (ham["kilitIzinDk"] as? Number)?.toInt() ?: 0,
-            (ham["kilitIzinBaz"] as? Number)?.toLong() ?: 0L,
             (ham["kilitIzinGun"] as? Number)?.toInt() ?: 0,
             (ham["kilitIzinZaman"] as? Number)?.toLong() ?: 0L
         )
-        (ham["pin"] as? String)?.let { if (it.length >= 4) Ayarlar.pinKaydet(c, it) }
+        val pinH = ham["pinHash"] as? String
+        val eskiPin = ham["pin"] as? String
+        if (!pinH.isNullOrEmpty()) {
+            Ayarlar.pinHashKaydet(c, pinH)
+        } else if (eskiPin != null && eskiPin.length >= 4) {
+            // Eski surumden kalan duz PIN: ozete cevir ve buluttan sil
+            Ayarlar.pinKaydet(c, eskiPin)
+            pinGonder(c)
+        }
         val ekDk = (ham["ekDk"] as? Number)?.toInt()
         val ekGun = (ham["ekGun"] as? Number)?.toInt()
         if (ekDk != null && ekGun != null) Ayarlar.ekKaydet(c, ekDk, ekGun)
@@ -175,26 +188,17 @@ object Senkron {
         return null
     }
 
-    // Cocugun su an kullanabilecegi sure (dk). -1 = sinir yok (kilit yok, limit yok)
+    // Cocugun su an kullanabilecegi sure (dk). -1 = hicbir sinir yok
     fun mevcutSureDk(c: Context): Long {
-        val bugun = bugunKullanimDk(c)
-        if (Ayarlar.kilitli(c)) return Ayarlar.kilitIzinKalan(c, bugun).coerceAtLeast(0L)
+        val izin = Ayarlar.izinKalanSn(c)
+        if (izin > 0) return (izin + 59) / 60
+        // Kilit, uyku, ders saati veya dolan sure: telefon su an kapali
+        val genel = KontrolServisi.ornek?.genelEngel()
+        if (genel != null) return 0L
+        if (Ayarlar.kilitli(c)) return 0L
         val limit = Ayarlar.etkinLimitDk(c)
         if (limit <= 0) return -1L
-        return (limit - bugun).coerceAtLeast(0L)
-    }
-
-    fun bugunKullanimDk(c: Context): Long {
-        return try {
-            val usm = c.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-            val cal = Calendar.getInstance()
-            cal.set(Calendar.HOUR_OF_DAY, 0); cal.set(Calendar.MINUTE, 0); cal.set(Calendar.SECOND, 0); cal.set(Calendar.MILLISECOND, 0)
-            val ana = c.packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)?.activityInfo?.packageName
-            var t = 0L
-            for (u in usm.queryAndAggregateUsageStats(cal.timeInMillis, System.currentTimeMillis()).values)
-                if (u.packageName != c.packageName && u.packageName != ana) t += u.totalTimeInForeground
-            t / 60000
-        } catch (e: Exception) { 0L }
+        return (limit - Kullanim.bugunDk(c)).coerceAtLeast(0L)
     }
 
     fun istekGonder(c: Context, dk: Int, sonuc: (Boolean, String) -> Unit) {
@@ -244,33 +248,13 @@ object Senkron {
     @Suppress("DEPRECATION")
     fun durumGonder(c: Context) {
         if (!Ayarlar.bagli(c)) return
-        val usm = c.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-        val cal = Calendar.getInstance()
-        cal.set(Calendar.HOUR_OF_DAY, 0)
-        cal.set(Calendar.MINUTE, 0)
-        cal.set(Calendar.SECOND, 0)
-        cal.set(Calendar.MILLISECOND, 0)
-        val ana = c.packageManager.resolveActivity(
-            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0
-        )?.activityInfo?.packageName
-        val veriler = try {
-            usm.queryAndAggregateUsageStats(cal.timeInMillis, System.currentTimeMillis()).values
-        } catch (e: Exception) {
-            emptyList()
-        }
-        var toplam = 0L
+        Kullanim.sifirla()
+        val k = Kullanim.bugun(c)
+        val toplam = k.toplamMs
         val liste = ArrayList<HashMap<String, Any>>()
-        for (u in veriler.sortedByDescending { it.totalTimeInForeground }) {
-            if (u.packageName == c.packageName || u.packageName == ana) continue
-            toplam += u.totalTimeInForeground
-            if (u.totalTimeInForeground >= 60000 && liste.size < 20) {
-                liste.add(
-                    hashMapOf<String, Any>(
-                        "ad" to etiket(c, u.packageName),
-                        "p" to u.packageName,
-                        "dk" to u.totalTimeInForeground / 60000
-                    )
-                )
+        for ((p, ms) in k.uygMs.entries.sortedByDescending { it.value }) {
+            if (ms >= 60000 && liste.size < 20) {
+                liste.add(hashMapOf<String, Any>("ad" to etiket(c, p), "p" to p, "dk" to ms / 60000))
             }
         }
         val veri = hashMapOf<String, Any>(
@@ -278,13 +262,17 @@ object Senkron {
             "bugunDk" to toplam / 60000,
             "bugunSn" to toplam / 1000,
             "sayiyor" to sayiyor,
+            "uid" to (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: ""),
+            "izinBazSn" to Ayarlar.kilitIzinBazSn(c),
+            "izinZaman" to Ayarlar.kilitIzinZaman(c),
             "ekranAcik" to ((c.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isInteractive),
             "kullanim" to liste,
             "surum" to BuildConfig.VERSION_CODE,
             "izinler" to Izinler.ozet(c),
             "gunluk" to hashMapOf(Ayarlar.bugunKod().toString() to toplam / 60000),
             "gunlukDetay" to hashMapOf(Ayarlar.bugunKod().toString() to liste),
-            "bolge" to Ayarlar.bolgeDurum(c)
+            "bolge" to Ayarlar.bolgeDurum(c),
+            "konumAcik" to try { androidx.core.location.LocationManagerCompat.isLocationEnabled(c.getSystemService(Context.LOCATION_SERVICE) as android.location.LocationManager) } catch (e: Exception) { true }
         )
         try {
             val bm = c.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
@@ -366,18 +354,29 @@ object Senkron {
                 .getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null)
                 .addOnSuccessListener { l ->
                     if (l != null) {
-                        val konum = hashMapOf<String, Any>(
-                            "lat" to l.latitude,
-                            "lng" to l.longitude,
-                            "dogruluk" to l.accuracy.toDouble(),
-                            "zaman" to System.currentTimeMillis()
-                        )
-                        cihazRef(c).set(hashMapOf("konum" to konum), SetOptions.merge())
-                        bolgeKontrol(c, l)
+                        konumYaz(c, l, System.currentTimeMillis())
+                    } else {
+                        // Anlik konum bulunamadi (kapali alan vb.): telefonun bildigi son konumu gonder
+                        try {
+                            LocationServices.getFusedLocationProviderClient(c).lastLocation
+                                .addOnSuccessListener { s -> if (s != null) konumYaz(c, s, s.time) }
+                        } catch (e: SecurityException) {
+                        }
                     }
                 }
         } catch (e: SecurityException) {
         }
+    }
+
+    private fun konumYaz(c: Context, l: Location, zaman: Long) {
+        val konum = hashMapOf<String, Any>(
+            "lat" to l.latitude,
+            "lng" to l.longitude,
+            "dogruluk" to l.accuracy.toDouble(),
+            "zaman" to zaman
+        )
+        cihazRef(c).set(hashMapOf("konum" to konum), SetOptions.merge())
+        if (System.currentTimeMillis() - zaman < 10 * 60000L) bolgeKontrol(c, l)
     }
 
     // Ev / okul gibi bolgelere giris-cikis
@@ -405,6 +404,8 @@ object Senkron {
         if (onceki.isNotEmpty()) olayEkle(c, onceki + " bolgesinden cikti")
         if (icinde.isNotEmpty()) olayEkle(c, icinde + " bolgesine vardi")
     }
+
+    fun sureYaz(dk: Long): String = if (dk >= 60) (dk / 60).toString() + " sa" + (if (dk % 60 > 0) " " + (dk % 60) + " dk" else "") else dk.toString() + " dk"
 
     @Suppress("DEPRECATION")
     fun etiket(c: Context, pkg: String): String = try {

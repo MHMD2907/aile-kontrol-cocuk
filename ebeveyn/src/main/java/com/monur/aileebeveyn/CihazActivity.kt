@@ -1,4 +1,4 @@
-// surum: 0.31.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
+// surum: 0.32.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
 package com.monur.aileebeveyn
 
 import android.annotation.SuppressLint
@@ -922,57 +922,23 @@ class CihazActivity : AppCompatActivity() {
             avatarYazi.visibility = View.VISIBLE
             avatarYazi.text = if (av.isNullOrEmpty()) "\uD83D\uDC66" else av
         }
-        val hd = Yardim.halkaDegerleri(d)
-        halka.ayarla(hd.oran, hd.renk, hd.ust, hd.alt)
+        // Halka her saniye ortak hesaptan (Yardim.halkaDegerleri) cizilir
+        sayacYazi.visibility = View.GONE
+        sayacYaz()
         val limit = Yardim.limit(d)
         val ek = Yardim.ekDk(d)
-        val bugun = Yardim.bugunDk(d)
-        val toplamLimit = Yardim.limitBugun(d) + ek
-        val kalan = toplamLimit - bugun
-        sayacYazi.visibility = View.GONE
-        val izinKalan = Yardim.kilitIzinKalan(d)
-        // Sayac cocuk telefonundaki gercek kullanima gore: ekran kapaliysa durur
-        val ekranAcik = d.getBoolean("ekranAcik") ?: true
-        val sayiyor = d.getBoolean("sayiyor") ?: ekranAcik
-        val canli = Yardim.cevrimici(d) && ekranAcik && sayiyor
-        val bugunSn = d.getLong("bugunSn") ?: bugun * 60L
-        val gecen = if (canli) ((System.currentTimeMillis() - (d.getLong("sonGorulme") ?: 0L)) / 1000L).coerceIn(0L, 90L) else 0L
-        sayacDurdu = Yardim.cevrimici(d) && !canli
-        sayacDurduNeden = if (!ekranAcik) "ekran kapalı · durdu" else "beklemede · durdu"
-        if (Yardim.kilitli(d)) {
-            if (izinKalan > 0) {
-                val a0 = Yardim.ayarlar(d)
-                val baz = (a0["kilitIzinBaz"] as? Number)?.toLong() ?: 0L
-                sayacEtiket = "izin kalan"
-                sayacToplamSn = Yardim.kilitIzinDk(d).toLong() * 60L
-                sayacSn = (sayacToplamSn - (bugunSn - baz * 60L).coerceAtLeast(0L) - gecen).coerceAtLeast(0L)
-                sayacTik = canli
-                sayacYaz()
-            } else {
-                sayacTik = false
-                sayacSn = -1L
-            }
-        } else if (Yardim.limitBugun(d) > 0) {
-            sayacEtiket = "kalan süre"
-            sayacToplamSn = toplamLimit.toLong() * 60L
-            sayacSn = (toplamLimit.toLong() * 60L - bugunSn - gecen).coerceAtLeast(0L)
-            sayacTik = canli && sayacSn > 0
-            sayacYaz()
-        } else {
-            sayacTik = false
-            sayacSn = -1L
-        }
-        ozetYazi.text = if (Yardim.kilitli(d)) ""
+        val bugun = Yardim.simdikiSn(d) / 60L
+        val izinKalan = Yardim.izinKalanSn(d)
+        ozetYazi.text = if (izinKalan > 0)
+            "🔓 Geçici izin · " + Yardim.kilitIzinDk(d) + " dk verildi, " + (if (Yardim.kilitli(d)) "bitince kilitlenecek" else "bitince kurallar devam eder")
+        else if (Yardim.kilitli(d)) "🔒 Cihaz kilitli"
         else if (Yardim.limitBugun(d) > 0)
             "Günlük limit " + Yardim.sure(Yardim.limitBugun(d).toLong()) + (if (ek > 0) " + " + ek + " dk ek" else "") + "  ·  Kullanılan " + Yardim.sure(bugun)
         else
             "Süre sınırı yok · Bugün " + Yardim.sure(bugun) + " kullanıldı"
-        // Kalan sure sadece cemberde (saniyeli) gosterilir; burada tekrar yazilmaz
-        if (Yardim.kilitli(d)) ozetYazi.text =
-            if (izinKalan > 0) "🔓 Geçici açık · " + Yardim.kilitIzinDk(d) + " dk izin verildi, bitince kilitlenecek" else "🔒 Cihaz kilitli"
-        // Uygulama sinirlari ve okul/uyku gibi o an etkin kurali da belirt
+        // Okul/uyku gibi o an etkin kurali da belirt (gecici izin yoksa)
         val etkin = etkinKuralMetni(d)
-        if (etkin.isNotEmpty()) ozetYazi.text = ozetYazi.text.toString() + "\n" + etkin
+        if (etkin.isNotEmpty() && izinKalan <= 0 && !Yardim.kilitli(d)) ozetYazi.text = ozetYazi.text.toString() + "\n" + etkin
         val pil = d.getLong("pil")
         val sarj = d.getBoolean("sarj") ?: false
         val koruma = (d.get("izinler") as? Map<*, *>)?.get("koruma") as? Boolean ?: true
@@ -1016,11 +982,11 @@ class CihazActivity : AppCompatActivity() {
             val dogruluk = (konum["dogruluk"] as? Number)?.toInt() ?: 0
             val zaman = (konum["zaman"] as? Number)?.toLong() ?: 0L
             konumVar = true
-            konumYazi.text = "Son konum " + Yardim.sureOnce(zaman) + "  ·  yaklasik " + dogruluk + " m" +
-                (if (canli) "\nCanli takip acik (10 sn'de bir guncellenir)" else "")
+            konumYazi.text = "Son konum " + Yardim.sureOnce(zaman) + "  ·  yaklaşık " + dogruluk + " m" +
+                (if (this.canli) "\nCanlı takip açık (10 sn'de bir güncellenir)" else "")
             haritayaGonder(sonLat, sonLng, dogruluk)
         } else {
-            konumYazi.text = "Henuz konum gelmedi. Cocuk cihazinda konum izni 'her zaman' olmali."
+            konumYazi.text = if (d.getBoolean("konumAcik") == false) "Çocuğun telefonunda konum kapalı." else "Henüz konum gelmedi. Çocuk telefonunda konum açık ve izni 'her zaman' olmalı."
         }
 
         // Kullanim
@@ -1403,7 +1369,7 @@ class CihazActivity : AppCompatActivity() {
     private fun kilitDegistir() {
         val d = son ?: return
         val yeni = !Yardim.kilitli(d)
-        kaydet(hashMapOf("ayarlar.kilitli" to yeni, "ayarlar.kilitIzinDk" to 0), if (yeni) "Cihaz kilitlendi" else "Kilit açıldı")
+        kaydet(hashMapOf("ayarlar.kilitli" to yeni, "ayarlar.kilitIzinDk" to 0, "ayarlar.kilitIzinZaman" to System.currentTimeMillis()), if (yeni) "Cihaz kilitlendi" else "Kilit açıldı")
         if (yeni) {
             val cev = Yardim.cevrimici(d)
             AlertDialog.Builder(this)
@@ -1449,7 +1415,7 @@ class CihazActivity : AppCompatActivity() {
     private fun ekSureVer() {
         val secenekler = arrayOf("+15 dakika", "+30 dakika", "+1 saat", "Özel (dakika gir)…", "Bugünkü ek süreyi sıfırla")
         AlertDialog.Builder(this)
-            .setTitle(if (son != null && Yardim.kilitli(son!!)) "Kilitli cihazı kaç dakika açayım?" else "Bugün için ek süre")
+            .setTitle("Ek süre")
             .setItems(secenekler) { _, i ->
                 when (i) {
                     0 -> ekSureEkle(15)
@@ -1482,15 +1448,20 @@ class CihazActivity : AppCompatActivity() {
             .show()
     }
 
+    // Ek sure mantigi (cocuk telefonuyla ayni kurallar):
+    // - Telefon su an kapaliysa (kilit, uyku, ders, gunluk sure doldu) veya zaten gecici izin varsa:
+    //   X dakika gecici izin verilir; bitince kurallar (kilit dahil) kaldigi yerden devam eder.
+    // - Telefon acik ve gunluk limit varsa: limite X dakika eklenir.
+    // - Hicbir sinir yoksa: "X dk kullansin, sonra kilitlensin" sorulur.
     private fun ekSureEkle(dk: Int, istekSil: Boolean = false) {
         val d = son ?: return
-        val kilitli = Yardim.kilitli(d)
-        val limitVar = Yardim.limitBugun(d) > 0
-        if (kilitli) {
+        val kapali = Yardim.kilitli(d) || etkinKuralMetni(d).isNotEmpty() || Yardim.izinKalanSn(d) > 0 ||
+            (Yardim.limitBugun(d) > 0 && Yardim.simdikiSn(d) >= (Yardim.limitBugun(d) + Yardim.ekDk(d)) * 60L)
+        if (kapali) {
             gecIciAc(d, dk, istekSil, false)
             return
         }
-        if (limitVar) {
+        if (Yardim.limitBugun(d) > 0) {
             val alanlar = hashMapOf<String, Any>(
                 "ayarlar.ekDk" to Yardim.ekDk(d) + dk,
                 "ayarlar.ekGun" to Yardim.bugun()
@@ -1499,41 +1470,33 @@ class CihazActivity : AppCompatActivity() {
             kaydet(alanlar, "+" + dk + " dk ek süre verildi (günlük limite eklendi)")
             return
         }
-        // Kilit yok, limit yok
         if (istekSil) {
-            kaydet(hashMapOf<String, Any>("istek" to FieldValue.delete(), "istekOnay" to System.currentTimeMillis(), "istekOnayDk" to dk), "Cihaz zaten serbest (kilit ve limit yok)")
+            kaydet(hashMapOf<String, Any>("istek" to FieldValue.delete(), "istekOnay" to System.currentTimeMillis(), "istekOnayDk" to dk), "Telefon zaten serbest (sınır yok)")
             return
         }
         AlertDialog.Builder(this)
-            .setTitle("Cihaz şu an serbest")
-            .setMessage(ad + " şu an kilitli değil ve günlük limiti yok. " + dk + " dakika kullansın, süre bitince cihaz kilitlensin mi?")
+            .setTitle("Telefon şu an serbest")
+            .setMessage(ad + " şu an kilitli değil ve süre sınırı yok. " + dk + " dakika kullansın, süre bitince telefon kilitlensin mi?")
             .setPositiveButton(dk.toString() + " dk sonra kilitle") { _, _ -> gecIciAc(d, dk, false, true) }
             .setNegativeButton("Vazgeç", null)
             .show()
     }
 
-    // Kilitli cihazi dk dakikalik kullanim icin ac; sure bitince kilit geri gelir
+    // Gecici izin: dk dakika gercek kullanim boyunca kilit/uyku/ders/sure sinirlari askida
     private fun gecIciAc(d: DocumentSnapshot, dk: Int, istekSil: Boolean, kilitle: Boolean) {
-        val a = Yardim.ayarlar(d)
-        val aktifKalan = Yardim.kilitIzinKalan(d)
         val alanlar = hashMapOf<String, Any>()
-        if (aktifKalan > 0) {
+        if (Yardim.izinKalanSn(d) > 0) {
             alanlar["ayarlar.kilitIzinDk"] = Yardim.kilitIzinDk(d) + dk
         } else {
             alanlar["ayarlar.kilitIzinDk"] = dk
-            alanlar["ayarlar.kilitIzinBaz"] = Yardim.bugunDk(d)
             alanlar["ayarlar.kilitIzinGun"] = Yardim.bugun()
             alanlar["ayarlar.kilitIzinZaman"] = System.currentTimeMillis()
         }
         if (kilitle) alanlar["ayarlar.kilitli"] = true
-        // Limit varsa o da engel olmasin diye ayni sure limite de eklenir
-        if (Yardim.limitBugun(d) > 0) {
-            alanlar["ayarlar.ekDk"] = Yardim.ekDk(d) + dk
-            alanlar["ayarlar.ekGun"] = Yardim.bugun()
-        }
-        if (istekSil) alanlar["istek"] = FieldValue.delete()
-        kaydet(alanlar, dk.toString() + " dk açıldı; süre bitince cihaz tekrar kilitlenecek")
-        if (!Yardim.cevrimici(d)) mesaj("Cihaz şu an çevrimdışı; internete bağlanınca uygulanır")
+        if (istekSil) { alanlar["istek"] = FieldValue.delete(); alanlar["istekOnay"] = System.currentTimeMillis(); alanlar["istekOnayDk"] = dk }
+        val sonra = if (kilitle || Yardim.kilitli(d)) "süre bitince telefon tekrar kilitlenecek" else "süre bitince kurallar devam edecek"
+        kaydet(alanlar, dk.toString() + " dk açıldı; " + sonra)
+        if (!Yardim.cevrimici(d)) mesaj("Telefon şu an çevrimdışı; internete bağlanınca uygulanır")
     }
 
     private fun istekCevap(onay: Boolean) {
@@ -1576,7 +1539,7 @@ class CihazActivity : AppCompatActivity() {
             .setPositiveButton("Kaydet") { _, _ ->
                 val pin = alan.text.toString().trim()
                 if (pin.length < 4) mesaj("PIN en az 4 rakam olmali")
-                else kaydet(hashMapOf("ayarlar.pin" to pin), "PIN cihaza gonderildi")
+                else kaydet(hashMapOf<String, Any>("ayarlar.pinHash" to Yardim.pinOzet(pin), "ayarlar.pin" to FieldValue.delete()), "PIN cihaza gönderildi")
             }
             .setNegativeButton("İptal", null)
             .show()
@@ -1833,8 +1796,13 @@ class CihazActivity : AppCompatActivity() {
     private fun cihaziCikar() {
         AlertDialog.Builder(this)
             .setTitle("Emin misiniz?")
-            .setMessage(ad + " listeden kaldirilir ve verileri silinir. Cocuk cihazindaki uygulama son kurallarla calismaya devam eder.")
-            .setPositiveButton("Çıkar") { _, _ -> ref.delete().addOnSuccessListener { finish() } }
+            .setMessage(ad + " listeden kaldırılır, verileri silinir ve aile erişimi kapatılır. Çocuk telefonundaki uygulama son kurallarla çalışmaya devam eder; tekrar eklemek için yeni kodla bağlanmalıdır.")
+            .setPositiveButton("Çıkar") { _, _ ->
+                // Cihazin aile uyeligini de sil: cikarilan telefon aile verisine bir daha erisemez
+                val uid = son?.getString("uid")
+                if (!uid.isNullOrEmpty()) ref.parent.parent?.collection("uyeler")?.document(uid)?.delete()
+                ref.delete().addOnSuccessListener { finish() }
+            }
             .setNegativeButton("Vazgeç", null)
             .show()
     }

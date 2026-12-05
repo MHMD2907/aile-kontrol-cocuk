@@ -1,4 +1,4 @@
-// surum: 1.6.1 - M-ONUR Aile Cocuk Kontrol (cocuk) - ana ekran (kurulum sihirbazi + sade gorunum)
+// surum: 1.7.0 - M-ONUR Aile Cocuk Kontrol (cocuk) - ana ekran (kurulum sihirbazi + sade gorunum)
 package com.monur.ailekontrol
 
 import android.Manifest
@@ -217,39 +217,38 @@ class MainActivity : AppCompatActivity() {
         val k = T.kart(this, T.BASLIK_ACIK)
         k.gravity = Gravity.CENTER_HORIZONTAL
 
-        val bugun = bugunDk()
+        // Ebeveyn ekraniyla ayni kesin hesap (Kullanim) ve ayni kurallar
+        Kullanim.sifirla()
+        val bugunSn = Kullanim.bugunSn(this)
+        val bugun = bugunSn / 60
         val limit = Ayarlar.etkinLimitDk(this)
+        val izinSn = Ayarlar.izinKalanSn(this, bugunSn)
+        val genel = KontrolServisi.ornek?.genelEngel()
         val halka = Halka(this, 200)
-        if (limit > 0) {
-            val kalan = limit - bugun
-            val oran = bugun.toFloat() / limit.toFloat()
-            val renk = when {
-                oran >= 1f -> T.KIRMIZI
-                oran >= 0.75f -> T.TURUNCU
-                else -> T.YESIL
-            }
-            halka.ayarla(oran, renk, snFormat(limit * 60L - sonBugunSn), if (kalan > 0) "kalan süre" else "süre doldu")
-        } else {
-            halka.ayarla(0f, T.ANA, saat(bugun), "bugün kullanım")
+        fun renk(kalanSn: Long, oran: Float) = when {
+            kalanSn <= 0 -> T.KIRMIZI
+            kalanSn <= 300 || oran >= 0.75f -> T.TURUNCU
+            else -> T.YESIL
         }
-        if (Ayarlar.kilitli(this)) {
-            val izinDk = Ayarlar.kilitIzinDk(this)
-            val izinKalan = Ayarlar.kilitIzinKalan(this, bugun)
-            if (izinKalan > 0 && izinDk > 0) {
-                val oran = 1f - izinKalan.toFloat() / izinDk.toFloat()
-                val izinSn = (izinDk * 60L - (sonBugunSn - Ayarlar.kilitIzinBaz(this) * 60L).coerceAtLeast(0L)).coerceAtLeast(0L)
-                halka.ayarla(oran, if (izinKalan <= 5) T.TURUNCU else T.YESIL, snFormat(izinSn), "izin kalan")
-            } else {
-                halka.ayarla(1f, T.KIRMIZI, "🔒", "kilitli")
-            }
+        if (izinSn > 0) {
+            val toplam = Ayarlar.kilitIzinDk(this) * 60L
+            val oran = 1f - izinSn.toFloat() / toplam.toFloat()
+            halka.ayarla(oran, renk(izinSn, oran), snFormat(izinSn), "izin kalan")
+        } else if (Ayarlar.kilitli(this)) {
+            halka.ayarla(1f, T.KIRMIZI, "🔒", if (Ayarlar.izinBugunVerildi(this)) "süre bitti · kilitli" else "kilitli")
+        } else if (limit > 0) {
+            val kalanSn = (limit * 60L - bugunSn).coerceAtLeast(0L)
+            val oran = 1f - kalanSn.toFloat() / (limit * 60L).toFloat()
+            halka.ayarla(if (kalanSn <= 0) 1f else oran, renk(kalanSn, oran), snFormat(kalanSn), if (kalanSn > 0) "kalan süre" else "süre doldu")
+        } else {
+            halka.ayarla(0f, T.ANA, sure(bugun), "bugün kullanım")
         }
         k.addView(halka)
 
-
-
         val satirlar = mutableListOf<String>()
+        if (genel != null && izinSn <= 0) satirlar.add("⛔ " + genel)
         if (limit > 0) satirlar.add("Bugün kullanılan: " + sure(bugun))
-        satirlar.add(if (limit > 0) (if (Ayarlar.haftaSonu()) "Hafta sonu suresi: " else "Gunluk sure: ") + sure(limit.toLong()) + (if (Ayarlar.ekDk(this) > 0) " (ek sure dahil)" else "") else "Günlük süre sınırı yok")
+        satirlar.add(if (limit > 0) (if (Ayarlar.haftaSonu()) "Hafta sonu süresi: " else "Günlük süre: ") + sure(limit.toLong()) + (if (Ayarlar.ekDk(this) > 0) " (ek süre dahil)" else "") else "Günlük süre sınırı yok")
         val bas = Ayarlar.yatisBas(this)
         val bit = Ayarlar.yatisBit(this)
         if (bas >= 0 && bit >= 0 && bas != bit) satirlar.add("Uyku saati: " + dkYaz(bas) + " - " + dkYaz(bit))
@@ -258,13 +257,8 @@ class MainActivity : AppCompatActivity() {
         val dersler = Ayarlar.okulDers(this)
         if (dersler.isNotEmpty()) satirlar.add("Okul (hafta içi): " + dersler.size + " ders, " + dkYaz(dersler.first().first) + " - " + dkYaz(dersler.last().second) + "\nTeneffüs ve öğle arasında açık")
         else if (okBas >= 0 && okBit > okBas) satirlar.add("Okul saati (hafta içi): " + dkYaz(okBas) + " - " + dkYaz(okBit))
-        if (Ayarlar.kilitli(this)) {
-            if (Ayarlar.kilitIzinKalan(this, bugun) > 0)
-                satirlar.add("Ebeveynin " + Ayarlar.kilitIzinDk(this) + " dk izin verdi. Süre bitince cihaz tekrar kilitlenecek.")
-            else
-                satirlar.add("Cihaz şu an ebeveynin tarafından kilitli")
-        }
-        if (limit > 0 || Ayarlar.kilitli(this)) satirlar.add("Süre, diğer uygulamaları kullanırken işler; bu ekranda ve ekran kapalıyken durur.")
+        if (izinSn > 0) satirlar.add("Ebeveynin " + Ayarlar.kilitIzinDk(this) + " dk izin verdi. " + (if (Ayarlar.kilitli(this)) "Süre bitince cihaz tekrar kilitlenecek." else "Süre bitince normal kurallar devam eder."))
+        if (limit > 0 || izinSn > 0) satirlar.add("Süre, diğer uygulamaları kullanırken işler; bu ekranda ve ekran kapalıyken durur.")
         val detay = T.yazi(this, satirlar.joinToString("\n"), 14f, T.SOLUK)
         detay.gravity = Gravity.CENTER
         detay.setPadding(0, T.dp(this, 14), 0, T.dp(this, 16))
@@ -303,13 +297,19 @@ class MainActivity : AppCompatActivity() {
         }
         sayfa.icerik.addView(k, T.genis(T.dp(this, 14)))
 
-        if (!Izinler.erisim(this)) {
+        if (!Izinler.erisim(this) && !Ayarlar.erisimUyariGizli(this)) {
             val u = T.kart(this, T.TURUNCU_ACIK)
-            u.addView(T.yazi(this, "Gelişmiş koruma kapalı", 15f, T.TURUNCU_KOYU, true))
+            u.addView(T.yazi(this, "Gelişmiş koruma kapalı (isteğe bağlı)", 15f, T.TURUNCU_KOYU, true))
             u.addView(T.yazi(this, "Açılınca engellenen video uygulamaları küçük pencerede açık kalamaz. Ebeveyninle birlikte aç.", 13f, T.TURUNCU_KOYU))
-            val lp0 = T.genis()
-            lp0.topMargin = T.dp(this, 10)
-            u.addView(T.buton(this, "Aç", T.TURUNCU) { erisimAc() }, lp0)
+            val sat = LinearLayout(this)
+            sat.orientation = LinearLayout.HORIZONTAL
+            sat.setPadding(0, T.dp(this, 10), 0, 0)
+            sat.addView(T.buton(this, "Aç", T.TURUNCU) { erisimAc() }, T.agirlik(0, T.dp(this, 6)))
+            sat.addView(T.ikinci(this, "Gizle") {
+                if (Ayarlar.pinVar(this)) pinSor(this) { Ayarlar.erisimUyariGizliKaydet(this); ciz() }
+                else { Ayarlar.erisimUyariGizliKaydet(this); ciz() }
+            }, T.agirlik(T.dp(this, 6), 0))
+            u.addView(sat, T.genis())
             sayfa.icerik.addView(u, T.genis(T.dp(this, 14)))
         }
         if (!Izinler.arkaPlanKonum(this)) {
@@ -368,7 +368,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun ebeveynAyarlari() {
-        if (Ayarlar.pin(this).isEmpty()) {
+        if (!Ayarlar.pinVar(this)) {
             if (Ayarlar.bagli(this)) {
                 mesaj("Once ebeveyn uygulamasindan bu cihaz icin PIN belirleyin.")
             } else {

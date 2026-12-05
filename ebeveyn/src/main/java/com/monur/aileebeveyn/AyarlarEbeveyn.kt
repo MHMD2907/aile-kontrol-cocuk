@@ -1,4 +1,4 @@
-// surum: 0.4.0 - M-ONUR Aile Kontrol Ebeveyn - uygulama ayarlari (ekleme, bildirim, cikis)
+// surum: 0.6.0 - M-ONUR Aile Kontrol Ebeveyn - uygulama ayarlari (ekleme, bildirim, cikis)
 package com.monur.aileebeveyn
 
 import android.content.Intent
@@ -117,15 +117,7 @@ class AyarlarEbeveyn : AppCompatActivity() {
         }, { uyari(it) })
     }
 
-    private fun esEkle() {
-        val i = Intent(Intent.ACTION_SEND)
-        i.type = "text/plain"
-        i.putExtra(
-            Intent.EXTRA_TEXT,
-            "Aile Kontrol Ebeveyn uygulamasını aç, 'Mevcut Aileye Katıl'a bas ve bu davet kodunu yapıştır: " + Yardim.aileId(this)
-        )
-        startActivity(Intent.createChooser(i, "Aile kodunu eşinize gönderin"))
-    }
+    private fun esEkle() = Davet.esDavetEt(this)
 
     private fun uyari(m: String) = android.widget.Toast.makeText(this, m, android.widget.Toast.LENGTH_LONG).show()
 }

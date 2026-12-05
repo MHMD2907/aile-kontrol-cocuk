@@ -1,4 +1,4 @@
-// surum: 0.9.0 - M-ONUR Aile Cocuk Kontrol - engel ekrani (modern, ek sure iste)
+// surum: 1.0.0 - M-ONUR Aile Cocuk Kontrol - engel ekrani (modern, ek sure iste)
 package com.monur.ailekontrol
 
 import android.content.Intent
@@ -55,7 +55,7 @@ class EngelActivity : AppCompatActivity() {
         ebeveyn.gravity = Gravity.CENTER
         ebeveyn.setPadding(0, T.dp(this, 8), 0, T.dp(this, 8))
         ebeveyn.setOnClickListener {
-            if (Ayarlar.pin(this).isEmpty()) return@setOnClickListener
+            if (!Ayarlar.pinVar(this)) return@setOnClickListener
             pinSor(this) {
                 Ayarlar.geciciIzinVer(this, 15)
                 finish()
@@ -93,11 +93,14 @@ class EngelActivity : AppCompatActivity() {
     private fun sebepYaz() {
         val sebep = intent.getStringExtra("sebep") ?: "Bu uygulama şu an kullanılamaz."
         mesaj.text = sebep
-        // Ayarlar korumasinda ek sure istemek anlamsiz
-        istekBtn.visibility = if (sebep.startsWith("Ayarlar") || !Ayarlar.bagli(this)) View.GONE else View.VISIBLE
+        // Ek sure sadece telefon genel olarak kapaliyken (kilit, uyku, ders, sure bitti) ve istek kurallari uygunsa
+        val sureEngeli = intent.getBooleanExtra("sure", false)
+        istekBtn.visibility = if (sureEngeli && Senkron.istekEngeli(this) == null) View.VISIBLE else View.GONE
     }
 
     private fun durumYaz() {
+        if (::istekBtn.isInitialized && intent.getBooleanExtra("sure", false))
+            istekBtn.visibility = if (Senkron.istekEngeli(this) == null) View.VISIBLE else View.GONE
         val t = Ayarlar.istekZamani(this)
         istekDurum.text = if (t > 0 && System.currentTimeMillis() - t < 60 * 60000L)
             "İsteğin ebeveynine iletildi, cevap bekleniyor."

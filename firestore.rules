@@ -1,32 +1,60 @@
-// surum: 0.2.0 - M-ONUR Aile Kontrol - siki Firestore kurallari
-// Firebase konsolu > Firestore > Kurallar sekmesine yapistirilir.
+// surum: 1.0.0 - M-ONUR Aile Kontrol - uyelik tabanli Firestore kurallari
+// Firebase konsolu > Firestore Database > Kurallar (Rules) sekmesine TAMAMI yapistirilip "Yayinla" (Publish) denir.
+// Aile verisine sadece aileye UYE olan telefonlar erisebilir. Uye olmanin yollari:
+//  - aileyi kuran ebeveyn,
+//  - 15 dakika gecerli tek kullanimlik kodla (cocuk eslestirme / es daveti),
+//  - gecis donemi (20 Aralik 2026'ya kadar): mevcut telefonlar uygulama acilinca kendini kaydeder.
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Aile belgesi: sadece olusturulabilir ve kimligi bilen okuyabilir. Listeleme, degistirme, silme yok.
+    function girisli() { return request.auth != null; }
+    function aileYolu(aileId) { return /databases/$(database)/documents/aileler/$(aileId); }
+    function uye(aileId) {
+      return girisli() && exists(/databases/$(database)/documents/aileler/$(aileId)/uyeler/$(request.auth.uid));
+    }
+    function gecerliKod(aileId, kod) {
+      return exists(/databases/$(database)/documents/eslesme/$(kod))
+        && get(/databases/$(database)/documents/eslesme/$(kod)).data.aileId == aileId
+        && get(/databases/$(database)/documents/eslesme/$(kod)).data.olusturma > request.time.toMillis() - 900000;
+    }
+
     match /aileler/{aileId} {
-      allow get: if request.auth != null;
-      allow create: if request.auth != null && request.resource.data.keys().hasOnly(['olusturma']);
+      allow get: if uye(aileId);
+      allow create: if girisli()
+        && request.resource.data.keys().hasOnly(['olusturma', 'kurucu'])
+        && request.resource.data.kurucu == request.auth.uid;
       allow list, update, delete: if false;
 
-      // Cihazlar: sadece gercekten var olan bir ailenin altinda
+      // Uyeler: herkes sadece kendi kaydini olusturabilir
+      match /uyeler/{uid} {
+        allow get: if girisli() && (request.auth.uid == uid || uye(aileId));
+        allow create: if girisli() && request.auth.uid == uid && exists(aileYolu(aileId))
+          && request.resource.data.keys().hasOnly(['rol', 'zaman', 'kod'])
+          && (
+            get(aileYolu(aileId)).data.get('kurucu', '') == uid
+            || (request.resource.data.get('kod', '') != '' && gecerliKod(aileId, request.resource.data.kod))
+            || request.time < timestamp.date(2026, 12, 20)
+          );
+        allow delete: if uye(aileId);
+        allow list, update: if false;
+      }
+
+      // Cihazlar: sadece aile uyeleri
       match /cihazlar/{cihazId} {
-        allow read, create, update: if request.auth != null
-          && exists(/databases/$(database)/documents/aileler/$(aileId));
-        allow delete: if request.auth != null;
+        allow read, create, update, delete: if uye(aileId);
       }
     }
 
-    // Eslestirme kodlari: 15 dakikadan eskiyse okunamaz, listelenemez, degistirilemez
+    // Eslestirme / davet kodlari: 15 dakika gecerli, sadece aile uyesi olusturabilir
     match /eslesme/{kod} {
-      allow get: if request.auth != null
+      allow get: if girisli()
         && (resource == null || resource.data.olusturma > request.time.toMillis() - 900000);
-      allow create: if request.auth != null
+      allow create: if girisli()
         && kod.size() == 6
-        && request.resource.data.keys().hasOnly(['aileId', 'olusturma'])
-        && exists(/databases/$(database)/documents/aileler/$(request.resource.data.aileId));
-      allow delete: if request.auth != null;
+        && request.resource.data.keys().hasOnly(['aileId', 'olusturma', 'tur'])
+        && uye(request.resource.data.aileId);
+      allow delete: if girisli() && uye(resource.data.aileId);
       allow list, update: if false;
     }
 

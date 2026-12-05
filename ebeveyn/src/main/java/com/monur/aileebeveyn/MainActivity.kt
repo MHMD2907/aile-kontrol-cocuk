@@ -1,4 +1,4 @@
-// surum: 0.20.0 - M-ONUR Aile Kontrol Ebeveyn - ana ekran (modern, bildirim)
+// surum: 0.21.0 - M-ONUR Aile Kontrol Ebeveyn - ana ekran (modern, bildirim)
 package com.monur.aileebeveyn
 
 import android.Manifest
@@ -114,39 +114,61 @@ class MainActivity : AppCompatActivity() {
     private fun yeniAile() {
         Bulut.girisYap(this, {
             val ref = Bulut.db().collection("aileler").document()
-            ref.set(hashMapOf("olusturma" to System.currentTimeMillis()))
-                .addOnSuccessListener {
+            val uid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: ""
+            val bitir = {
+                Bulut.uyeOl(ref.id, null, "ebeveyn", {
+                    Yardim.aileIdKaydet(this, ref.id)
+                    Yardim.uyeKayitliKaydet(this, ref.id)
+                    ekraniKur()
+                }, {
                     Yardim.aileIdKaydet(this, ref.id)
                     ekraniKur()
+                })
+            }
+            ref.set(hashMapOf("olusturma" to System.currentTimeMillis(), "kurucu" to uid))
+                .addOnSuccessListener { bitir() }
+                .addOnFailureListener {
+                    // Eski kurallar 'kurucu' alanini kabul etmiyorsa
+                    ref.set(hashMapOf("olusturma" to System.currentTimeMillis()))
+                        .addOnSuccessListener { bitir() }
+                        .addOnFailureListener { e -> mesaj("Hata: " + e.message) }
                 }
-                .addOnFailureListener { mesaj("Hata: " + it.message) }
         }, { mesaj(it) })
     }
 
     private fun aileyeKatil() {
         val alan = EditText(this)
-        alan.hint = "Aile kodu"
+        alan.hint = "6 haneli davet kodu"
+        alan.inputType = android.text.InputType.TYPE_CLASS_NUMBER
         val kap = LinearLayout(this)
         kap.setPadding(T.dp(this, 20), 0, T.dp(this, 20), 0)
         kap.addView(alan, T.genis())
         AlertDialog.Builder(this)
-            .setTitle("Aileye Katil")
-            .setMessage("Esinizin 'Esimi Ekle' ile gonderdigi kodu yapistirin.")
+            .setTitle("Aileye Katıl")
+            .setMessage("Eşinizin ayarlardaki 'Eş Davet Et' ile aldığı 6 haneli kodu girin (15 dakika geçerli).")
             .setView(kap)
-            .setPositiveButton("Katil") { _, _ ->
-                val kod = alan.text.toString().trim().substringAfterLast(" ")
-                if (kod.length < 10) {
-                    mesaj("Kod gecersiz")
+            .setPositiveButton("Katıl") { _, _ ->
+                val kod = alan.text.toString().filter { it.isDigit() }
+                if (kod.length != 6) {
+                    mesaj("Kod 6 haneli olmalı")
                     return@setPositiveButton
                 }
                 Bulut.girisYap(this, {
-                    Bulut.db().collection("aileler").document(kod).get()
+                    val e = Bulut.db().collection("eslesme").document(kod)
+                    e.get()
                         .addOnSuccessListener { d ->
-                            if (d.exists()) {
-                                Yardim.aileIdKaydet(this, kod)
-                                ekraniKur()
+                            val aile = d.getString("aileId")
+                            val zaman = d.getLong("olusturma") ?: 0L
+                            if (aile.isNullOrEmpty() || System.currentTimeMillis() - zaman > 15 * 60000L) {
+                                mesaj("Kod bulunamadı veya süresi dolmuş. Eşinizden yeni kod isteyin.")
                             } else {
-                                mesaj("Aile bulunamadi")
+                                val katil = { uyeOldu: Boolean ->
+                                    e.delete()
+                                    Yardim.aileIdKaydet(this, aile)
+                                    if (uyeOldu) Yardim.uyeKayitliKaydet(this, aile)
+                                    ekraniKur()
+                                }
+                                Bulut.uyeOl(aile, kod, "ebeveyn", { katil(true) }, { katil(false) })
                             }
                         }
                         .addOnFailureListener { mesaj("Hata: " + it.message) }
@@ -173,11 +195,27 @@ class MainActivity : AppCompatActivity() {
         sayfa.icerik.addView(T.buton(this, "Uygulamadan Çık", T.KIRMIZI_ACIK, T.KIRMIZI) { finishAffinity() }, T.genis())
 
         Bulut.girisYap(this, {
+            if (Yardim.uyeKayitli(this) != Yardim.aileId(this)) {
+                // Guvenlik kurallari icin bu telefonu aileye uye olarak kaydet (gecis donemi, bir kez), sonra listeyi dinle
+                Bulut.uyeOl(Yardim.aileId(this), null, "ebeveyn", {
+                    Yardim.uyeKayitliKaydet(this, Yardim.aileId(this))
+                    cihazlariDinle()
+                }, { cihazlariDinle() })
+            } else {
+                cihazlariDinle()
+            }
+        }, { bilgi?.text = it })
+    }
+
+    private fun cihazlariDinle() {
+            dinleyici?.remove()
             dinleyici = Bulut.db().collection("aileler").document(Yardim.aileId(this))
                 .collection("cihazlar")
                 .addSnapshotListener { qs, e ->
                     if (e != null) {
-                        bilgi?.text = "Baglanti hatasi: " + e.message
+                        bilgi?.text = if (e.message?.contains("PERMISSION") == true)
+                            "Bu telefonun aileye erişim izni yok. Eşinizden 'Eş Davet Et' ile yeni kod alıp 'Mevcut Aileye Katıl' deyin."
+                        else "Bağlantı hatası: " + e.message
                     } else if (qs != null) {
                         sonCihazlar = qs.documents
                         listeyiCiz(sonCihazlar)
@@ -185,18 +223,9 @@ class MainActivity : AppCompatActivity() {
                         yeniUygulamaPopup(qs.documents)
                     }
                 }
-        }, { bilgi?.text = it })
     }
 
-    fun esimiEkle() {
-        val i = Intent(Intent.ACTION_SEND)
-        i.type = "text/plain"
-        i.putExtra(
-            Intent.EXTRA_TEXT,
-            "Aile Kontrol Ebeveyn uygulamasını aç, 'Mevcut Aileye Katıl'a bas ve bu davet kodunu yapıştır: " + Yardim.aileId(this)
-        )
-        startActivity(Intent.createChooser(i, "Aile kodunu esinize gonderin"))
-    }
+    fun esimiEkle() = Davet.esDavetEt(this)
 
     private fun listeyiCiz(cihazlar: List<DocumentSnapshot>) {
         val l = liste ?: return
