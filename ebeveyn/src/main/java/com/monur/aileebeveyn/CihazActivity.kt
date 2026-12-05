@@ -1,4 +1,4 @@
-// surum: 0.16.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
+// surum: 0.17.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
 package com.monur.aileebeveyn
 
 import android.annotation.SuppressLint
@@ -587,9 +587,10 @@ class CihazActivity : AppCompatActivity() {
         // Hafta sonu
         hsYazi = T.yazi(this, "Hafta sonu: hafta içi ile aynı", 14f, T.SOLUK)
         kr.addView(hsYazi)
-        kr.addView(cipSatiri(listOf(Pair("Aynı", -1), Pair("2 sa", 120), Pair("3 sa", 180), Pair("4 sa", 240), Pair("5 sa", 300), Pair("Limitsiz", 0))) { dk ->
-            kaydet(hashMapOf("ayarlar.limitHs" to dk), "Hafta sonu: " + (if (dk < 0) "hafta ici ile ayni" else Yardim.limitYaz(dk)))
-        }, T.genis(T.dp(this, 18)))
+        hsGrup = cipGrup(listOf(Pair("Aynı", -1), Pair("2 sa", 120), Pair("3 sa", 180), Pair("4 sa", 240), Pair("5 sa", 300), Pair("Limitsiz", 0))) { dk ->
+            kaydet(hashMapOf("ayarlar.limitHs" to dk), "Hafta sonu: " + (if (dk < 0) "hafta içi ile aynı" else Yardim.limitYaz(dk)))
+        }
+        kr.addView(hsGrup.view, T.genis(T.dp(this, 18)))
 
         // Uyku saati
         kr.addView(T.yazi(this, "Uyku saati (bu saatlerde cihaz kapalı)", 14f, T.SOLUK))
@@ -820,9 +821,10 @@ class CihazActivity : AppCompatActivity() {
             sayacYazi.setTextColor(T.BASLIK)
             sayacYazi.text = "Bugün: " + ssFormat(bugun * 60L)
         }
-        ozetYazi.text = "Bugün " + Yardim.sure(bugun) + " kullandı" +
-            (if (Yardim.limitBugun(d) > 0) "\nLimit " + Yardim.sure(Yardim.limitBugun(d).toLong()) + (if (ek > 0) " + " + ek + " dk ek" else "") +
-                "\nKalan: " + (if (kalan > 0) Yardim.sure(kalan.toLong()) else "doldu") else "\nLimit yok")
+        ozetYazi.text = if (Yardim.limitBugun(d) > 0)
+            "Günlük limit " + Yardim.sure(Yardim.limitBugun(d).toLong()) + (if (ek > 0) " + " + ek + " dk ek" else "") + "  ·  Bugün " + Yardim.sure(bugun)
+        else
+            "Günlük limit yok  ·  Bugün " + Yardim.sure(bugun)
         val pil = d.getLong("pil")
         val sarj = d.getBoolean("sarj") ?: false
         val koruma = (d.get("izinler") as? Map<*, *>)?.get("koruma") as? Boolean ?: true
