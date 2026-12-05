@@ -1,4 +1,4 @@
-// surum: 1.0.1 - M-ONUR Aile Cocuk Kontrol (cocuk) - ana ekran (kurulum sihirbazi + sade gorunum)
+// surum: 1.0.2 - M-ONUR Aile Cocuk Kontrol (cocuk) - ana ekran (kurulum sihirbazi + sade gorunum)
 package com.monur.ailekontrol
 
 import android.Manifest
@@ -201,6 +201,11 @@ class MainActivity : AppCompatActivity() {
         }
         k.addView(halka)
 
+        val sayac = T.yazi(this, if (limit > 0) "Kalan " + ssFormat((limit - bugun).coerceAtLeast(0L)) else "Bugün: " + ssFormat(bugun), 30f, if (limit > 0 && limit - bugun <= 5) T.KIRMIZI else T.BASLIK, true)
+        sayac.gravity = Gravity.CENTER
+        sayac.setPadding(0, T.dp(this, 8), 0, 0)
+        k.addView(sayac, T.genis())
+
         val ozet = T.yazi(this, "Bugun " + sure(bugun) + " kullandin", 17f, T.YAZI, true)
         ozet.gravity = Gravity.CENTER
         ozet.setPadding(0, T.dp(this, 14), 0, T.dp(this, 2))
@@ -363,6 +368,13 @@ class MainActivity : AppCompatActivity() {
         } catch (e: Exception) {
         }
         return toplam / 60000
+    }
+
+    private fun ssFormat(dk: Long): String {
+        val x = if (dk < 0) 0 else dk
+        val sa = x / 60
+        val d = x % 60
+        return if (sa > 0) sa.toString() + " sa " + d + " dk" else d.toString() + " dk"
     }
 
     private fun saat(dk: Long): String {

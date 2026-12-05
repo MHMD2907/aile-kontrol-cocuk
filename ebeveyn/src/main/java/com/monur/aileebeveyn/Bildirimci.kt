@@ -68,9 +68,10 @@ class Bildirimci(c: Context, p: WorkerParameters) : Worker(c, p) {
             val istekT = (istek?.get("zaman") as? Number)?.toLong() ?: 0L
             if (istekT > sp.getLong("istek_$id", 0L)) {
                 e.putLong("istek_$id", istekT)
-                if (!ilk) {
+                // Bekleyen (son 1 saat) istek icin ilk acilista da bildir
+                if (System.currentTimeMillis() - istekT < 60 * 60000L) {
                     val dk = (istek?.get("dk") as? Number)?.toInt() ?: 15
-                    goster(c, id, 1, ad + " ek sure istiyor", dk.toString() + " dakika istedi. Onaylamak icin dokunun.")
+                    goster(c, id, 1, ad + " ek süre istiyor", dk.toString() + " dakika istedi. Onaylamak için dokunun.")
                 }
             }
 

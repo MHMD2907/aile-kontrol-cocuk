@@ -1,4 +1,4 @@
-// surum: 0.15.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
+// surum: 0.16.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
 package com.monur.aileebeveyn
 
 import android.annotation.SuppressLint
@@ -51,6 +51,12 @@ class CihazActivity : AppCompatActivity() {
     private lateinit var haftaOzetYazi: TextView
     private lateinit var oyunYazi: TextView
     private lateinit var sosyalYazi: TextView
+    private lateinit var limitGrup: CipGrup
+    private lateinit var hsGrup: CipGrup
+    private lateinit var istekMaksGrup: CipGrup
+    private lateinit var istekAraGrup: CipGrup
+    private lateinit var oyunGrup: CipGrup
+    private lateinit var sosyalGrup: CipGrup
 
     // istek ve uyari
     private lateinit var istekKart: LinearLayout
@@ -192,16 +198,17 @@ class CihazActivity : AppCompatActivity() {
         }
     }
 
+    private fun ssFormat(sn: Long): String {
+        val x = if (sn < 0) 0 else sn
+        val sa = x / 3600
+        val dk = (x % 3600) / 60
+        val san = x % 60
+        return if (sa > 0) String.format("%d:%02d:%02d", sa, dk, san) else String.format("%02d:%02d", dk, san)
+    }
+
     private fun sayacYaz() {
-        if (sayacSn < 0) {
-            sayacYazi.text = ""
-            return
-        }
-        val sn = sayacSn
-        val sa = sn / 3600
-        val dk = (sn % 3600) / 60
-        val san = sn % 60
-        sayacYazi.text = if (sa > 0) String.format("%d:%02d:%02d", sa, dk, san) else String.format("%02d:%02d", dk, san)
+        if (sayacSn < 0) return
+        sayacYazi.text = "Kalan " + ssFormat(sayacSn)
         sayacYazi.setTextColor(if (sayacSn <= 300) T.KIRMIZI else T.BASLIK)
     }
 
@@ -569,27 +576,13 @@ class CihazActivity : AppCompatActivity() {
         limitSatir.addView(arti, LinearLayout.LayoutParams(T.dp(this, 72), LinearLayout.LayoutParams.WRAP_CONTENT))
         kr.addView(limitSatir, T.genis())
 
-        val hazir = LinearLayout(this)
-        hazir.orientation = LinearLayout.HORIZONTAL
-        val secenekler = listOf(Pair("Limitsiz", 0), Pair("1 sa", 60), Pair("2 sa", 120), Pair("3 sa", 180), Pair("4 sa", 240))
-        for ((yazi, dk) in secenekler) {
-            val b = T.rozet(this, yazi, T.ANA_ACIK, T.ANA)
-            b.textSize = 14f
-            b.setPadding(T.dp(this, 14), T.dp(this, 8), T.dp(this, 14), T.dp(this, 8))
-            b.setOnClickListener { limitKaydet(dk) }
-            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-            lp.rightMargin = T.dp(this, 8)
-            hazir.addView(b, lp)
-        }
-        val ozelB = T.rozet(this, "Özel…", T.BASLIK_ACIK, T.BASLIK)
+        limitGrup = cipGrup(listOf(Pair("Limitsiz", 0), Pair("1 sa", 60), Pair("2 sa", 120), Pair("3 sa", 180), Pair("4 sa", 240))) { limitKaydet(it) }
+        kr.addView(limitGrup.view, T.genis(T.dp(this, 6)))
+        val ozelB = T.rozet(this, "Özel dakika gir…", T.BASLIK_ACIK, T.BASLIK)
         ozelB.textSize = 14f
         ozelB.setPadding(T.dp(this, 14), T.dp(this, 8), T.dp(this, 14), T.dp(this, 8))
         ozelB.setOnClickListener { ozelLimit() }
-        hazir.addView(ozelB)
-        val yatay = HorizontalScrollView(this)
-        yatay.isHorizontalScrollBarEnabled = false
-        yatay.addView(hazir)
-        kr.addView(yatay, T.genis(T.dp(this, 14)))
+        kr.addView(ozelB, T.genis(T.dp(this, 14)))
 
         // Hafta sonu
         hsYazi = T.yazi(this, "Hafta sonu: hafta içi ile aynı", 14f, T.SOLUK)
@@ -641,12 +634,14 @@ class CihazActivity : AppCompatActivity() {
         // Ek sure istekleri
         istekSinirYazi = T.yazi(this, "Ek sure istekleri", 14f, T.SOLUK)
         kr.addView(istekSinirYazi)
-        kr.addView(cipSatiri(listOf(Pair("Kapali", 0), Pair("Gunde 1", 1), Pair("Gunde 2", 2), Pair("Gunde 3", 3), Pair("Gunde 5", 5))) { n ->
-            kaydet(hashMapOf("ayarlar.istekMaks" to n), if (n == 0) "Ek sure istegi kapatildi" else "Gunde en fazla " + n + " istek")
-        }, T.genis(T.dp(this, 6)))
-        kr.addView(cipSatiri(listOf(Pair("Arada 15 dk", 15), Pair("Arada 30 dk", 30), Pair("Arada 1 sa", 60), Pair("Arada 2 sa", 120))) { dk ->
-            kaydet(hashMapOf("ayarlar.istekAra" to dk), "Iki istek arasi en az " + dk + " dk")
-        }, T.genis(T.dp(this, 18)))
+        istekMaksGrup = cipGrup(listOf(Pair("Kapalı", 0), Pair("Günde 1", 1), Pair("Günde 2", 2), Pair("Günde 3", 3), Pair("Günde 5", 5))) { n ->
+            kaydet(hashMapOf("ayarlar.istekMaks" to n), if (n == 0) "Ek süre isteği kapatıldı" else "Günde en fazla " + n + " istek")
+        }
+        kr.addView(istekMaksGrup.view, T.genis(T.dp(this, 6)))
+        istekAraGrup = cipGrup(listOf(Pair("Arada 15 dk", 15), Pair("Arada 30 dk", 30), Pair("Arada 1 sa", 60), Pair("Arada 2 sa", 120))) { dk ->
+            kaydet(hashMapOf("ayarlar.istekAra" to dk), "İki istek arası en az " + dk + " dk")
+        }
+        kr.addView(istekAraGrup.view, T.genis(T.dp(this, 18)))
 
         // Yeni uygulama onayi
         val yeniSatir = LinearLayout(this)
@@ -687,14 +682,16 @@ class CihazActivity : AppCompatActivity() {
         oyunYazi = T.yazi(this, "Oyunlar: limitsiz", 14f, T.SOLUK)
         oyunYazi.setPadding(0, T.dp(this, 6), 0, 0)
         kr.addView(oyunYazi)
-        kr.addView(cipSatiri(listOf(Pair("Limitsiz", 0), Pair("30 dk", 30), Pair("1 sa", 60), Pair("2 sa", 120))) { dk ->
+        oyunGrup = cipGrup(listOf(Pair("Limitsiz", 0), Pair("30 dk", 30), Pair("1 sa", 60), Pair("2 sa", 120))) { dk ->
             kaydet(hashMapOf("ayarlar.oyunLimit" to dk), "Oyunlar: " + Yardim.limitYaz(dk))
-        }, T.genis(T.dp(this, 10)))
+        }
+        kr.addView(oyunGrup.view, T.genis(T.dp(this, 10)))
         sosyalYazi = T.yazi(this, "Sosyal medya: limitsiz", 14f, T.SOLUK)
         kr.addView(sosyalYazi)
-        kr.addView(cipSatiri(listOf(Pair("Limitsiz", 0), Pair("30 dk", 30), Pair("1 sa", 60), Pair("2 sa", 120))) { dk ->
+        sosyalGrup = cipGrup(listOf(Pair("Limitsiz", 0), Pair("30 dk", 30), Pair("1 sa", 60), Pair("2 sa", 120))) { dk ->
             kaydet(hashMapOf("ayarlar.sosyalLimit" to dk), "Sosyal medya: " + Yardim.limitYaz(dk))
-        }, T.genis(T.dp(this, 6)))
+        }
+        kr.addView(sosyalGrup.view, T.genis(T.dp(this, 6)))
         kr.addView(T.yazi(this, "Not: Gruplar uygulamalarin kendi kategorisine gore otomatik belirlenir; bazi uygulamalar kategorisiz olabilir.", 12f, T.SOLUK), T.genis(T.dp(this, 18)))
 
         // PIN
@@ -811,15 +808,17 @@ class CihazActivity : AppCompatActivity() {
         val bugun = Yardim.bugunDk(d)
         val toplamLimit = Yardim.limitBugun(d) + ek
         val kalan = toplamLimit - bugun
+        sayacYazi.visibility = View.VISIBLE
         if (Yardim.limitBugun(d) > 0) {
             sayacSn = (kalan.coerceAtLeast(0L)) * 60L
             sayacTik = Yardim.cevrimici(d) && kalan > 0 && !Yardim.kilitli(d)
-            sayacYazi.visibility = View.VISIBLE
             sayacYaz()
         } else {
+            // Limit yok: gecen sureyi say (geri sayim yerine)
             sayacTik = false
             sayacSn = -1L
-            sayacYazi.visibility = View.GONE
+            sayacYazi.setTextColor(T.BASLIK)
+            sayacYazi.text = "Bugün: " + ssFormat(bugun * 60L)
         }
         ozetYazi.text = "Bugün " + Yardim.sure(bugun) + " kullandı" +
             (if (Yardim.limitBugun(d) > 0) "\nLimit " + Yardim.sure(Yardim.limitBugun(d).toLong()) + (if (ek > 0) " + " + ek + " dk ek" else "") +
@@ -879,31 +878,39 @@ class CihazActivity : AppCompatActivity() {
 
         // Kurallar
         limitYazi.text = Yardim.limitYaz(limit)
+        limitGrup.secili(limit)
         val a = Yardim.ayarlar(d)
         val bas = (a["yatisBas"] as? Number)?.toInt() ?: -1
         val bit = (a["yatisBit"] as? Number)?.toInt() ?: -1
         uykuBasBtn.text = if (bas >= 0) "Baslangic  " + Yardim.dkYaz(bas) else "Başlangıç seç"
         uykuBitBtn.text = if (bit >= 0) "Bitis  " + Yardim.dkYaz(bit) else "Bitiş seç"
-        uykuDurum.text = if (bas >= 0 && bit >= 0 && bas != bit) "Aktif: " + Yardim.dkYaz(bas) + " - " + Yardim.dkYaz(bit) else "Kapali"
+        uykuDurum.text = if (bas >= 0 && bit >= 0 && bas != bit) "Açık: " + Yardim.dkYaz(bas) + " - " + Yardim.dkYaz(bit) else "Şu an kapalı (saat seçilmedi)"
 
         val hs = Yardim.limitHs(d)
-        hsYazi.text = "Hafta sonu: " + (if (hs < 0) "hafta ici ile ayni" else Yardim.limitYaz(hs))
+        hsYazi.text = "Hafta sonu: " + (if (hs < 0) "hafta içi ile aynı" else Yardim.limitYaz(hs))
+        hsGrup.secili(hs)
         val okBas = (a["okulBas"] as? Number)?.toInt() ?: -1
         val okBit = (a["okulBit"] as? Number)?.toInt() ?: -1
         okulBasBtn.text = if (okBas >= 0) "Baslangic  " + Yardim.dkYaz(okBas) else "Başlangıç seç"
         okulBitBtn.text = if (okBit >= 0) "Bitis  " + Yardim.dkYaz(okBit) else "Bitiş seç"
-        okulDurum.text = if (okBas >= 0 && okBit > okBas) "Aktif (Pzt-Cuma): " + Yardim.dkYaz(okBas) + " - " + Yardim.dkYaz(okBit) else "Kapali"
+        okulDurum.text = if (okBas >= 0 && okBit > okBas) "Açık (Pzt-Cuma): " + Yardim.dkYaz(okBas) + " - " + Yardim.dkYaz(okBit) else "Şu an kapalı (saat seçilmedi)"
         val maks = (a["istekMaks"] as? Number)?.toInt() ?: 3
         val ara = (a["istekAra"] as? Number)?.toInt() ?: 30
-        istekSinirYazi.text = "Ek sure istekleri: " + (if (maks == 0) "kapali" else "gunde en fazla " + maks + ", arada en az " + ara + " dk")
+        istekSinirYazi.text = "Ek süre istekleri: " + (if (maks == 0) "kapalı" else "günde en fazla " + maks + ", arada en az " + ara + " dk")
+        istekMaksGrup.secili(maks)
+        istekAraGrup.secili(ara)
         yeniOnayGuncelleniyor = true
         yeniOnaySw.isChecked = a["yeniOnay"] as? Boolean ?: false
         yeniOnayGuncelleniyor = false
         filtreGuncelleniyor = true
         filtreSw.isChecked = a["filtre"] as? Boolean ?: false
         filtreGuncelleniyor = false
-        oyunYazi.text = "Oyunlar: " + Yardim.limitYaz((a["oyunLimit"] as? Number)?.toInt() ?: 0)
-        sosyalYazi.text = "Sosyal medya: " + Yardim.limitYaz((a["sosyalLimit"] as? Number)?.toInt() ?: 0)
+        val oyunL = (a["oyunLimit"] as? Number)?.toInt() ?: 0
+        val sosyalL = (a["sosyalLimit"] as? Number)?.toInt() ?: 0
+        oyunYazi.text = "Oyunlar: " + Yardim.limitYaz(oyunL)
+        sosyalYazi.text = "Sosyal medya: " + Yardim.limitYaz(sosyalL)
+        oyunGrup.secili(oyunL)
+        sosyalGrup.secili(sosyalL)
 
         // Bolgeler
         val bolgeler = (a["bolgeler"] as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()
@@ -1043,9 +1050,21 @@ class CihazActivity : AppCompatActivity() {
         }
     }
 
-    private fun cipSatiri(secenekler: List<Pair<String, Int>>, sec: (Int) -> Unit): View {
+    inner class CipGrup(val view: View, val cipler: List<Pair<Int, TextView>>) {
+        fun secili(deger: Int) {
+            for ((v, tv) in cipler) {
+                val aktif = v == deger
+                tv.background = T.sekil(if (aktif) T.ANA else T.ANA_ACIK, T.dp(this@CihazActivity, 12).toFloat())
+                tv.setTextColor(if (aktif) android.graphics.Color.WHITE else T.ANA)
+                tv.setPadding(T.dp(this@CihazActivity, 14), T.dp(this@CihazActivity, 8), T.dp(this@CihazActivity, 14), T.dp(this@CihazActivity, 8))
+            }
+        }
+    }
+
+    private fun cipGrup(secenekler: List<Pair<String, Int>>, sec: (Int) -> Unit): CipGrup {
         val satir = LinearLayout(this)
         satir.orientation = LinearLayout.HORIZONTAL
+        val liste = ArrayList<Pair<Int, TextView>>()
         for ((yazi, deger) in secenekler) {
             val b = T.rozet(this, yazi, T.ANA_ACIK, T.ANA)
             b.textSize = 14f
@@ -1054,12 +1073,15 @@ class CihazActivity : AppCompatActivity() {
             val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             lp.rightMargin = T.dp(this, 8)
             satir.addView(b, lp)
+            liste.add(Pair(deger, b))
         }
         val yatay = HorizontalScrollView(this)
         yatay.isHorizontalScrollBarEnabled = false
         yatay.addView(satir)
-        return yatay
+        return CipGrup(yatay, liste)
     }
+
+    private fun cipSatiri(secenekler: List<Pair<String, Int>>, sec: (Int) -> Unit): View = cipGrup(secenekler, sec).view
 
     private fun kullanimCiz(liste: List<*>?) {
         kullanimKutu.removeAllViews()
