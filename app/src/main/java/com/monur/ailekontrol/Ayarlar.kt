@@ -137,6 +137,11 @@ object Ayarlar {
     }
 
     // Yeni uygulama onayi
+    // Ebeveyn korumayi bilerek kaldirdiysa bu kurcalama sayilmaz
+    fun korumaSerbest(c: Context): Boolean = sp(c).getBoolean("koruma_serbest", false)
+    fun korumaSerbestKaydet(c: Context, b: Boolean) = sp(c).edit().putBoolean("koruma_serbest", b).apply()
+    fun kurcalama(c: Context): Boolean = sp(c).getBoolean("kurcalama", false)
+    fun kurcalamaKaydet(c: Context, b: Boolean) = sp(c).edit().putBoolean("kurcalama", b).apply()
     fun sonIstekCevap(c: Context): Long = sp(c).getLong("son_istek_cevap", 0L)
     fun sonIstekCevapKaydet(c: Context, t: Long) = sp(c).edit().putLong("son_istek_cevap", t).apply()
     fun istekSonucMetin(c: Context): String = sp(c).getString("istek_sonuc", "") ?: ""

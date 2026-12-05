@@ -1,4 +1,4 @@
-// surum: 1.4.0 - M-ONUR Aile Cocuk Kontrol - arka plan kontrol servisi (okul saati, uygulama limiti, caldir, yeni uygulama)
+// surum: 1.5.0 - M-ONUR Aile Cocuk Kontrol - arka plan kontrol servisi (okul saati, uygulama limiti, caldir, yeni uygulama)
 package com.monur.ailekontrol
 
 import android.app.NotificationChannel
@@ -55,10 +55,33 @@ class KontrolServisi : Service() {
         "com.android.emergency"
     )
 
-    // Her zaman ebeveyn PIN'i isteyen paketler (cocuk izinleri/korumayi kapatamasin)
-    private val pinKorumali = setOf(
+    // Telefon Ayarlari serbest; sadece korumayi bozabilecek sayfalar PIN ister
+    private val ayarPaketleri = setOf(
         "com.android.settings",
         "com.samsung.android.settings",
+        "com.google.android.packageinstaller",
+        "com.android.packageinstaller",
+        "com.samsung.android.packageinstaller"
+    )
+    private val kritikSayfalar = listOf(
+        "deviceadmin",            // cihaz yoneticisi (silme korumasi)
+        "usageaccess",            // kullanim erisimi
+        "accessibility",          // erisilebilirlik
+        "overlay",                // ustte gosterme
+        "appinfo", "installedappdetails", "appdetails", "applicationdetail", // uygulama bilgisi: durmaya zorla / kaldir
+        "uninstall",              // kaldirma penceresi
+        "highpower", "batteryoptimiz", "ignorebattery", // pil kisitlamasi
+        "development",            // gelistirici secenekleri
+        "masterclear", "factoryreset", "resetdashboard", "mainclear", // fabrika ayarlari
+        "datetime",               // saat/tarih (sure hilesi)
+        "usersettings"            // yeni kullanici ekleme
+    )
+    private var mevcutSinif: String? = null
+    private var sonKurcalamaEkran = 0L
+    private var sonIzinKontrol = 0L
+
+    // Her zaman ebeveyn PIN'i isteyen guvenlik uygulamalari (ureticiye ozel)
+    private val pinKorumali = setOf(
         "com.miui.securitycenter",
         "com.coloros.safecenter",
         "com.huawei.systemmanager"
@@ -299,8 +322,14 @@ class KontrolServisi : Service() {
         if (onceki == null) return
         val adlar = mapOf("kullanim" to "Kullanım erişimi", "ustte" to "Üstte gösterme", "konum" to "Konum izni", "koruma" to "Silme koruması")
         for ((k, ad) in adlar) {
-            if (onceki[k] == true && simdi[k] == false) Senkron.olayEkle(this, ad + " kapatildi!")
+            if (onceki[k] == true && simdi[k] == false) {
+                Senkron.olayEkle(this, ad + " kapatıldı!")
+                // Koruma icin sart olan izinler kapatildiysa telefon kilitlenir, PIN ile duzeltilir
+                if (k != "konum" && !(k == "koruma" && Ayarlar.korumaSerbest(this))) Ayarlar.kurcalamaKaydet(this, true)
+            }
         }
+        if (simdi["koruma"] == true) Ayarlar.korumaSerbestKaydet(this, false)
+        if (simdi["kullanim"] == true && simdi["ustte"] == true && (simdi["koruma"] == true || Ayarlar.korumaSerbest(this))) Ayarlar.kurcalamaKaydet(this, false)
     }
 
     // Ebeveyn "Telefonu Caldir" dedi: sessizde olsa bile 30 sn alarm cal
@@ -366,6 +395,7 @@ class KontrolServisi : Service() {
 
     // Ebeveyn uzaktan "Korumayi Kaldir" dedi: cihaz yoneticisini kapat ve servisi durdur
     private fun korumayiKaldir() {
+        Ayarlar.korumaSerbestKaydet(this, true)
         try {
             val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager
             val admin = android.content.ComponentName(this, AdminReceiver::class.java)
@@ -398,6 +428,7 @@ class KontrolServisi : Service() {
             olaylar.getNextEvent(olay)
             if (olay.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND) {
                 son = olay.packageName
+                mevcutSinif = olay.className
             }
         }
         return son
@@ -410,6 +441,24 @@ class KontrolServisi : Service() {
     }
 
     private fun kontrol() {
+        val t0 = System.currentTimeMillis()
+        if (t0 - sonIzinKontrol > 10000) {
+            sonIzinKontrol = t0
+            try { izinDegisimKontrol() } catch (e: Exception) {}
+        }
+        // Koruma izinleri kapatildiysa (kurcalama) ebeveyn PIN'i girilene kadar engel ekrani
+        if (Ayarlar.kurcalama(this) && System.currentTimeMillis() >= Ayarlar.geciciIzinBitis(this)) {
+            val pm0 = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+            val simdi0 = System.currentTimeMillis()
+            if (pm0.isInteractive && simdi0 - sonKurcalamaEkran > 3000) {
+                sonKurcalamaEkran = simdi0
+                val i = Intent(this, EngelActivity::class.java)
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                i.putExtra("sebep", "Koruma ayarları kapatıldı. Ebeveynin PIN'i girip izinleri tekrar açması gerekiyor.")
+                try { startActivity(i) } catch (e: Exception) {}
+            }
+            return
+        }
         val yeni = onPlandakiUygulama()
         if (yeni != null) mevcut = yeni
         val pkg = mevcut ?: return
@@ -446,7 +495,12 @@ class KontrolServisi : Service() {
             }
         }
         if (Ayarlar.pin(this).isNotEmpty() && pinKorumali.contains(pkg)) {
-            return "Ayarlar ebeveyn PIN'i ile korunuyor."
+            return "Bu bölüm ebeveyn PIN'i ile korunuyor."
+        }
+        if (Ayarlar.pin(this).isNotEmpty() && ayarPaketleri.contains(pkg)) {
+            val sinif = (mevcutSinif ?: "").lowercase()
+            if (kritikSayfalar.any { sinif.contains(it) })
+                return "Bu ayar sayfası ebeveyn PIN'i ile korunuyor. Telefonun diğer ayarlarını kullanabilirsin."
         }
         if (Ayarlar.engelliler(this).contains(pkg)) {
             return "Bu uygulama ebeveyn tarafindan engellendi."
