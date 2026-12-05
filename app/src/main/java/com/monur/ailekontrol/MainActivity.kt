@@ -1,4 +1,4 @@
-// surum: 1.6.0 - M-ONUR Aile Cocuk Kontrol (cocuk) - ana ekran (kurulum sihirbazi + sade gorunum)
+// surum: 1.6.1 - M-ONUR Aile Cocuk Kontrol (cocuk) - ana ekran (kurulum sihirbazi + sade gorunum)
 package com.monur.ailekontrol
 
 import android.Manifest
@@ -418,9 +418,16 @@ class MainActivity : AppCompatActivity() {
         Ayarlar.geciciIzinVer(this, 5) // erisilebilirlik sayfasi PIN ekranina takilmasin
         AlertDialog.Builder(this)
             .setTitle("Gelişmiş koruma")
-            .setMessage("Açılan ekranda 'Yüklü uygulamalar' bölümünden 'Aile Çocuk Kontrol - Gelişmiş koruma'yı açın.\n\nSamsung 'Kısıtlanmış ayar' derse: Ayarlar > Uygulamalar > Aile Çocuk Kontrol > sağ üstteki ⋮ > 'Kısıtlanmış ayarlara izin ver' deyin, sonra tekrar deneyin.")
+            .setMessage("Açılan ekranda 'Yüklü uygulamalar' bölümünden 'Aile Çocuk Kontrol - Gelişmiş koruma'yı açın.\n\n'Erişim reddedildi / kısıtlanmış ayar' derse: önce 'Kısıtlanmış ayar izni'ne basın, açılan sayfada sağ üstteki ⋮ menüsünden 'Kısıtlanmış ayarlara izin ver' deyin, sonra 'Ayarları aç' ile tekrar deneyin.")
             .setPositiveButton("Ayarları aç") { _, _ ->
                 try { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } catch (e: Exception) {}
+            }
+            .setNeutralButton("Kısıtlanmış ayar izni") { _, _ ->
+                Ayarlar.geciciIzinVer(this, 5)
+                try {
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + packageName)))
+                    mesaj("Sağ üstteki ⋮ menüsünden 'Kısıtlanmış ayarlara izin ver' seçin")
+                } catch (e: Exception) {}
             }
             .setNegativeButton("Vazgeç", null)
             .show()
