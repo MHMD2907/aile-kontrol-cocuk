@@ -493,21 +493,18 @@ class MainActivity : AppCompatActivity() {
                 val tag = JSONObject(json).optString("tag_name", "")
                 val sonKod = tag.filter { it.isDigit() }.toIntOrNull() ?: return@thread
                 if (sonKod > BuildConfig.VERSION_CODE) {
-                    runOnUiThread { guncellemeSor() }
+                    runOnUiThread { guncellemeSor(sonKod) }
                 }
             } catch (e: Exception) {
             }
         }
     }
 
-    private fun guncellemeSor() {
+    private fun guncellemeSor(kod: Int) {
         AlertDialog.Builder(this)
-            .setTitle("Yeni sürüm var")
-            .setMessage("Güncel sürüm mevcut. İndirip kurmak ister misiniz?")
-            .setPositiveButton("Güncelle") { _, _ ->
-                val url = "https://github.com/MHMD2907/aile-kontrol-cocuk/releases/latest/download/app-debug.apk"
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-            }
+            .setTitle("Yeni sürüm var: v" + kod)
+            .setMessage("Şu an v" + BuildConfig.VERSION_CODE + " kullanılıyor. Güncellemek ister misiniz?")
+            .setPositiveButton("Güncelle") { _, _ -> Guncelleyici.indirVeKur(this, kod, "app-debug.apk") }
             .setNegativeButton("Sonra", null)
             .show()
     }

@@ -393,12 +393,9 @@ class MainActivity : AppCompatActivity() {
                 if (sonKod > BuildConfig.VERSION_CODE) {
                     runOnUiThread {
                         AlertDialog.Builder(this)
-                            .setTitle("Yeni sürüm var")
-                            .setMessage("Ebeveyn uygulamasının güncel sürümü mevcut. İndirip kurmak ister misiniz?")
-                            .setPositiveButton("Güncelle") { _, _ ->
-                                val url = "https://github.com/MHMD2907/aile-kontrol-cocuk/releases/latest/download/ebeveyn-debug.apk"
-                                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                            }
+                            .setTitle("Yeni sürüm var: v" + sonKod)
+                            .setMessage("Şu an v" + BuildConfig.VERSION_CODE + " kullanılıyor. Güncellemek ister misiniz?")
+                            .setPositiveButton("Güncelle") { _, _ -> Guncelleyici.indirVeKur(this, sonKod, "ebeveyn-debug.apk") }
                             .setNegativeButton("Sonra", null)
                             .show()
                     }
