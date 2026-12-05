@@ -1,4 +1,4 @@
-// surum: 1.5.0 - M-ONUR Aile Cocuk Kontrol (cocuk) - ana ekran (kurulum sihirbazi + sade gorunum)
+// surum: 1.6.0 - M-ONUR Aile Cocuk Kontrol (cocuk) - ana ekran (kurulum sihirbazi + sade gorunum)
 package com.monur.ailekontrol
 
 import android.Manifest
@@ -163,6 +163,9 @@ class MainActivity : AppCompatActivity() {
             },
             Adim("Pil kısıtlamasını kaldır", "Telefon uygulamayı arka planda kapatmasın; kilit, konum ve bildirimler hemen çalışsın. Açılan pencerede 'İzin ver' deyin.", Izinler.pilMuaf(this), "Kaldır") {
                 pilIzniIste()
+            },
+            Adim("Gelişmiş koruma (önerilir)", "Engellenen video uygulaması küçük pencerede açık kalmasın. Açılan listede 'Yüklü uygulamalar' > 'Aile Çocuk Kontrol - Gelişmiş koruma'yı açın. Ekrandaki yazıları okumaz.", Izinler.erisim(this), "Aç") {
+                erisimAc()
             }
         )
         var ilkEksik = true
@@ -300,6 +303,15 @@ class MainActivity : AppCompatActivity() {
         }
         sayfa.icerik.addView(k, T.genis(T.dp(this, 14)))
 
+        if (!Izinler.erisim(this)) {
+            val u = T.kart(this, T.TURUNCU_ACIK)
+            u.addView(T.yazi(this, "Gelişmiş koruma kapalı", 15f, T.TURUNCU_KOYU, true))
+            u.addView(T.yazi(this, "Açılınca engellenen video uygulamaları küçük pencerede açık kalamaz. Ebeveyninle birlikte aç.", 13f, T.TURUNCU_KOYU))
+            val lp0 = T.genis()
+            lp0.topMargin = T.dp(this, 10)
+            u.addView(T.buton(this, "Aç", T.TURUNCU) { erisimAc() }, lp0)
+            sayfa.icerik.addView(u, T.genis(T.dp(this, 14)))
+        }
         if (!Izinler.arkaPlanKonum(this)) {
             val u = T.kart(this, T.TURUNCU_ACIK)
             u.addView(T.yazi(this, "Konum izni 'her zaman' değil", 15f, T.TURUNCU_KOYU, true))
@@ -402,6 +414,18 @@ class MainActivity : AppCompatActivity() {
     }
 
     @android.annotation.SuppressLint("BatteryLife")
+    private fun erisimAc() {
+        Ayarlar.geciciIzinVer(this, 5) // erisilebilirlik sayfasi PIN ekranina takilmasin
+        AlertDialog.Builder(this)
+            .setTitle("Gelişmiş koruma")
+            .setMessage("Açılan ekranda 'Yüklü uygulamalar' bölümünden 'Aile Çocuk Kontrol - Gelişmiş koruma'yı açın.\n\nSamsung 'Kısıtlanmış ayar' derse: Ayarlar > Uygulamalar > Aile Çocuk Kontrol > sağ üstteki ⋮ > 'Kısıtlanmış ayarlara izin ver' deyin, sonra tekrar deneyin.")
+            .setPositiveButton("Ayarları aç") { _, _ ->
+                try { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } catch (e: Exception) {}
+            }
+            .setNegativeButton("Vazgeç", null)
+            .show()
+    }
+
     private fun pilIzniIste() {
         Ayarlar.geciciIzinVer(this, 3) // ayar penceresi PIN ekranina takilmasin
         try {

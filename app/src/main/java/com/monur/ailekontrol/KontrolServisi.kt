@@ -1,4 +1,4 @@
-// surum: 1.6.0 - M-ONUR Aile Cocuk Kontrol - arka plan kontrol servisi (okul saati, uygulama limiti, caldir, yeni uygulama)
+// surum: 1.7.0 - M-ONUR Aile Cocuk Kontrol - arka plan kontrol servisi (okul saati, uygulama limiti, caldir, yeni uygulama)
 package com.monur.ailekontrol
 
 import android.app.NotificationChannel
@@ -130,8 +130,30 @@ class KontrolServisi : Service() {
         }
     }
 
+    companion object {
+        @Volatile var ornek: KontrolServisi? = null
+    }
+
+    // Kucuk penceredeki (PiP) uygulama kapatilmali mi
+    fun pipKapatilmali(pkg: String?): Boolean {
+        if (System.currentTimeMillis() < Ayarlar.geciciIzinBitis(this)) return false
+        val sistem = pkg == null || pkg == "com.android.systemui" || pkg.startsWith("com.android.wm")
+        if (!sistem) {
+            if (herZamanIzinli.contains(pkg!!) || Ayarlar.herZaman(this).contains(pkg)) return false
+            return engelSebebi(pkg) != null
+        }
+        // Pencerenin sahibi gorunmuyorsa: son engellenen uygulama hala engelliyse ya da telefon tamamen kapaliysa
+        val ep = engelliPaket
+        return (ep != null && engelSebebi(ep) != null) || engelSebebi("com.monur.genel.kontrol") != null
+    }
+
+    fun sesiDurdurDisaridan() {
+        if (System.currentTimeMillis() - sonSesKes > 3000) sesiKes()
+    }
+
     override fun onCreate() {
         super.onCreate()
+        ornek = this
         bildirimBaslat()
         try {
             val f1 = android.content.IntentFilter()
@@ -150,6 +172,7 @@ class KontrolServisi : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacks(dongu)
+        ornek = null
         try { unregisterReceiver(olayAlici) } catch (e: Exception) {}
         try { unregisterReceiver(paketAlici) } catch (e: Exception) {}
         dinleyici?.remove()
@@ -320,12 +343,12 @@ class KontrolServisi : Service() {
         val onceki = sonIzinler
         sonIzinler = simdi
         if (onceki == null) return
-        val adlar = mapOf("kullanim" to "Kullanım erişimi", "ustte" to "Üstte gösterme", "konum" to "Konum izni", "koruma" to "Silme koruması")
+        val adlar = mapOf("kullanim" to "Kullanım erişimi", "ustte" to "Üstte gösterme", "konum" to "Konum izni", "koruma" to "Silme koruması", "erisim" to "Gelişmiş koruma")
         for ((k, ad) in adlar) {
             if (onceki[k] == true && simdi[k] == false) {
                 Senkron.olayEkle(this, ad + " kapatıldı!")
                 // Koruma icin sart olan izinler kapatildiysa telefon kilitlenir, PIN ile duzeltilir
-                if (k != "konum" && !(k == "koruma" && Ayarlar.korumaSerbest(this))) Ayarlar.kurcalamaKaydet(this, true)
+                if (k != "konum" && k != "erisim" && !(k == "koruma" && Ayarlar.korumaSerbest(this))) Ayarlar.kurcalamaKaydet(this, true)
             }
         }
         if (simdi["koruma"] == true) Ayarlar.korumaSerbestKaydet(this, false)
@@ -481,6 +504,10 @@ class KontrolServisi : Service() {
                 sesiKes()
             }
         }
+        if (System.currentTimeMillis() - sonPip > 2000 && (engelliPaket != null || engelSebebi("com.monur.genel.kontrol") != null)) {
+            sonPip = System.currentTimeMillis()
+            ErisimServisi.ornek?.pipKontrol()
+        }
         // Telefon tamamen kapaliyken (kilit, uyku, ders, sure bitti) arka planda/kucuk pencerede ses caliyorsa durdur
         if ((pkg == packageName || pkg == anaEkranPaketi()) && System.currentTimeMillis() - sonSesKes > 3000) {
             val am = getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
@@ -498,6 +525,7 @@ class KontrolServisi : Service() {
         startActivity(i)
         engelliPaket = pkg
         sesiKes()
+        handler.postDelayed({ ErisimServisi.ornek?.pipKontrol() }, 800)
         try {
             (getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).killBackgroundProcesses(pkg)
         } catch (e: Exception) {
@@ -505,6 +533,7 @@ class KontrolServisi : Service() {
     }
 
     private var engelliPaket: String? = null
+    private var sonPip = 0L
     private var sonSesKes = 0L
     private var odakIstegi: android.media.AudioFocusRequest? = null
 

@@ -1,4 +1,4 @@
-// surum: 0.9.0 - M-ONUR Aile Cocuk Kontrol - izin ve koruma kontrolleri
+// surum: 0.10.0 - M-ONUR Aile Cocuk Kontrol - izin ve koruma kontrolleri
 package com.monur.ailekontrol
 
 import android.Manifest
@@ -42,6 +42,14 @@ object Izinler {
         true
     }
 
+    // Gelismis koruma (erisilebilirlik servisi) acik mi
+    fun erisim(c: Context): Boolean = try {
+        (Settings.Secure.getString(c.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: "")
+            .split(":").any { it.startsWith(c.packageName + "/") }
+    } catch (e: Exception) {
+        false
+    }
+
     // Engelleme icin sart olanlar
     fun servisHazir(c: Context): Boolean = kullanim(c) && ustte(c)
 
@@ -53,6 +61,7 @@ object Izinler {
         "ustte" to ustte(c),
         "konum" to (konum(c) && arkaPlanKonum(c)),
         "koruma" to koruma(c),
-        "pil" to pilMuaf(c)
+        "pil" to pilMuaf(c),
+        "erisim" to erisim(c)
     )
 }

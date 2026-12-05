@@ -99,6 +99,7 @@ object Yardim {
         if (m["koruma"] == false) l.add("Silme korumasi kapali (uygulama silinebilir)")
         if (m["pil"] == false) l.add("Pil kısıtlaması açık: çocuk telefonu uygulamayı arka planda kapatıyor, kilit/konum/bildirim gecikir. Çocuk uygulamasındaki kurulum adımından 'Pil kısıtlamasını kaldır'ı yapın.")
         if (m["konum"] == false) l.add("Konum izni yok veya sadece acikken")
+        if (m["erisim"] == false) l.add("Gelişmiş koruma kapalı: engellenen video uygulaması küçük pencerede açık kalabilir. Çocuk uygulamasından açın.")
         return l
     }
 
