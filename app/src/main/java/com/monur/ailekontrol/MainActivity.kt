@@ -198,7 +198,7 @@ class MainActivity : AppCompatActivity() {
                 oran >= 0.75f -> T.TURUNCU
                 else -> T.YESIL
             }
-            halka.ayarla(oran, renk, saat(kalan), if (kalan > 0) "kalan süre" else "süre doldu")
+            halka.ayarla(oran, renk, snFormat(limit * 60L - sonBugunSn), if (kalan > 0) "kalan süre" else "süre doldu")
         } else {
             halka.ayarla(0f, T.ANA, saat(bugun), "bugün kullanım")
         }
@@ -207,7 +207,8 @@ class MainActivity : AppCompatActivity() {
             val izinKalan = Ayarlar.kilitIzinKalan(this, bugun)
             if (izinKalan > 0 && izinDk > 0) {
                 val oran = 1f - izinKalan.toFloat() / izinDk.toFloat()
-                halka.ayarla(oran, if (izinKalan <= 5) T.TURUNCU else T.YESIL, saat(izinKalan), "izin kalan")
+                val izinSn = (izinDk * 60L - (sonBugunSn - Ayarlar.kilitIzinBaz(this) * 60L).coerceAtLeast(0L)).coerceAtLeast(0L)
+                halka.ayarla(oran, if (izinKalan <= 5) T.TURUNCU else T.YESIL, snFormat(izinSn), "izin kalan")
             } else {
                 halka.ayarla(1f, T.KIRMIZI, "🔒", "kilitli")
             }
@@ -233,6 +234,7 @@ class MainActivity : AppCompatActivity() {
             else
                 satirlar.add("Cihaz şu an ebeveynin tarafından kilitli")
         }
+        if (limit > 0 || Ayarlar.kilitli(this)) satirlar.add("Süre, diğer uygulamaları kullanırken işler; bu ekranda ve ekran kapalıyken durur.")
         val detay = T.yazi(this, satirlar.joinToString("\n"), 14f, T.SOLUK)
         detay.gravity = Gravity.CENTER
         detay.setPadding(0, T.dp(this, 14), 0, T.dp(this, 16))
@@ -406,7 +408,19 @@ class MainActivity : AppCompatActivity() {
             }
         } catch (e: Exception) {
         }
+        sonBugunSn = toplam / 1000
         return toplam / 60000
+    }
+
+    private var sonBugunSn = 0L
+
+    // Ebeveyn ekraniyla ayni bicim: 13:56 (dk:sn) veya 1:05:10
+    private fun snFormat(sn: Long): String {
+        val x = if (sn < 0) 0 else sn
+        val sa = x / 3600
+        val dk = (x % 3600) / 60
+        val s = x % 60
+        return if (sa > 0) String.format("%d:%02d:%02d", sa, dk, s) else String.format("%02d:%02d", dk, s)
     }
 
     private fun ssFormat(dk: Long): String {

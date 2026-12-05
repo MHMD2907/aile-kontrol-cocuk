@@ -1,4 +1,4 @@
-// surum: 1.3.0 - M-ONUR Aile Cocuk Kontrol - arka plan kontrol servisi (okul saati, uygulama limiti, caldir, yeni uygulama)
+// surum: 1.4.0 - M-ONUR Aile Cocuk Kontrol - arka plan kontrol servisi (okul saati, uygulama limiti, caldir, yeni uygulama)
 package com.monur.ailekontrol
 
 import android.app.NotificationChannel
@@ -405,6 +405,14 @@ class KontrolServisi : Service() {
         val yeni = onPlandakiUygulama()
         if (yeni != null) mevcut = yeni
         val pkg = mevcut ?: return
+        val pm = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+        val sayiyorSimdi = pm.isInteractive && pkg != packageName && pkg != anaEkranPaketi()
+        if (sayiyorSimdi != Senkron.sayiyor) {
+            Senkron.sayiyor = sayiyorSimdi
+            sonDurum = System.currentTimeMillis()
+            toplamZaman = 0L
+            try { Senkron.durumGonder(this) } catch (e: Exception) {}
+        }
         if (pkg == packageName) return
         if (pkg == anaEkranPaketi()) return
         if (herZamanIzinli.contains(pkg)) return

@@ -22,6 +22,9 @@ import java.util.Calendar
 
 object Senkron {
 
+    // Su an sure sayiliyor mu (ekran acik ve on planda sayilan bir uygulama var)
+    @Volatile var sayiyor = false
+
     fun cihazRef(c: Context): DocumentReference =
         Bulut.db().collection("aileler").document(Ayarlar.aileId(c))
             .collection("cihazlar").document(Ayarlar.cihazId(c))
@@ -251,6 +254,7 @@ object Senkron {
             "sonGorulme" to System.currentTimeMillis(),
             "bugunDk" to toplam / 60000,
             "bugunSn" to toplam / 1000,
+            "sayiyor" to sayiyor,
             "ekranAcik" to ((c.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isInteractive),
             "kullanim" to liste,
             "surum" to BuildConfig.VERSION_CODE,
