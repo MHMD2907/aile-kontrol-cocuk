@@ -1,4 +1,4 @@
-// surum: 0.22.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
+// surum: 0.23.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
 package com.monur.aileebeveyn
 
 import android.annotation.SuppressLint
@@ -47,6 +47,14 @@ class CihazActivity : AppCompatActivity() {
     private var sayacToplamSn: Long = 0L
     private var sayacEtiket = "kalan süre"
     private var sayacDurdu = false
+    private var ayarModu = false
+
+    private fun ayarlariAc() {
+        val i = Intent(this, CihazActivity::class.java)
+        i.putExtra("cihazId", intent.getStringExtra("cihazId"))
+        i.putExtra("ayar", true)
+        startActivity(i)
+    }
     private lateinit var durumYazi: TextView
     private lateinit var kilitBtn: TextView
     private lateinit var avatarYazi: TextView
@@ -129,6 +137,7 @@ class CihazActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val cihazId = intent.getStringExtra("cihazId") ?: run { finish(); return }
+        ayarModu = intent.getBooleanExtra("ayar", false)
         if (!Bulut.baslat(this)) {
             finish()
             return
@@ -142,20 +151,34 @@ class CihazActivity : AppCompatActivity() {
         val bosluk = T.dp(this, 14)
 
         try {
-            ic.addView(ozetKarti(), T.genis(bosluk))
+            // Iki gorunum: takip (ozet, konum, kullanim) ve ayar (kurallar, uygulamalar).
+            // Tum kartlar her iki modda da kurulur; sadece ilgili olanlar ekrana eklenir.
+            val ozet = ozetKarti()
             istekKart = istekKartiKur()
-            ic.addView(istekKart, T.genis(bosluk))
             uyariKart = uyariKartiKur()
-            ic.addView(uyariKart, T.genis(bosluk))
-            ic.addView(konumKarti(), T.genis(bosluk))
-            ic.addView(kullanimKarti(), T.genis(bosluk))
-            ic.addView(haftaKarti(), T.genis(bosluk))
-            ic.addView(olayKarti(), T.genis(bosluk))
-            ic.addView(kurallarKarti(), T.genis(bosluk))
-            ic.addView(uygulamalarKarti(), T.genis(bosluk))
-
-            val cikar = T.buton(this, "Bu Cihazı Aileden Çıkar", T.KIRMIZI_ACIK, T.KIRMIZI) { cihaziCikar() }
-            ic.addView(cikar, T.genis())
+            val konum = konumKarti()
+            val kullanim = kullanimKarti()
+            val hafta = haftaKarti()
+            val olay = olayKarti()
+            val kural = kurallarKarti()
+            val uyg = uygulamalarKarti()
+            if (ayarModu) {
+                kurallarKutu.visibility = View.VISIBLE
+                kurallarAcBtn.visibility = View.GONE
+                ic.addView(kural, T.genis(bosluk))
+                ic.addView(uyg, T.genis(bosluk))
+                val cikar = T.buton(this, "Bu Cihazı Aileden Çıkar", T.KIRMIZI_ACIK, T.KIRMIZI) { cihaziCikar() }
+                ic.addView(cikar, T.genis())
+            } else {
+                ic.addView(ozet, T.genis(bosluk))
+                ic.addView(istekKart, T.genis(bosluk))
+                ic.addView(uyariKart, T.genis(bosluk))
+                ic.addView(T.buton(this, "⚙  Kurallar ve Uygulamalar") { ayarlariAc() }, T.genis(bosluk))
+                ic.addView(konum, T.genis(bosluk))
+                ic.addView(kullanim, T.genis(bosluk))
+                ic.addView(hafta, T.genis(bosluk))
+                ic.addView(olay, T.genis(bosluk))
+            }
         } catch (e: Exception) {
             ic.addView(T.yazi(this, "Ekran olusturma hatasi: " + e.toString(), 13f, T.KIRMIZI), T.genis())
         }
@@ -798,7 +821,7 @@ class CihazActivity : AppCompatActivity() {
     private fun guncelle(d: DocumentSnapshot) {
         ad = d.getString("ad") ?: "Cihaz"
         sayfa.baslik.text = ad
-        sayfa.altBaslik.text = d.getString("model") ?: ""
+        sayfa.altBaslik.text = if (ayarModu) "Kurallar ve uygulamalar" else (d.getString("model") ?: "")
 
         // Ozet
         val foto = Yardim.ayarlar(d)["foto"] as? String

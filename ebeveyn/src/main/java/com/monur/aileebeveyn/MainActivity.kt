@@ -284,6 +284,15 @@ class MainActivity : AppCompatActivity() {
         if (rozetler.childCount > 0) sag.addView(rozetler)
 
         satir.addView(sag, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        val cark = T.yazi(this, "⚙", 24f, T.ANA)
+        cark.setPadding(T.dp(this, 10), T.dp(this, 6), T.dp(this, 10), T.dp(this, 6))
+        cark.setOnClickListener {
+            val i = Intent(this, CihazActivity::class.java)
+            i.putExtra("cihazId", d.id)
+            i.putExtra("ayar", true)
+            startActivity(i)
+        }
+        satir.addView(cark)
         satir.addView(T.yazi(this, "›", 28f, T.SOLUK))
         k.addView(satir)
 

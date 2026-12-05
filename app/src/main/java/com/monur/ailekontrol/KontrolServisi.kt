@@ -45,6 +45,12 @@ class KontrolServisi : Service() {
         "com.samsung.android.dialer",
         "com.android.phone",
         "com.android.incallui",
+        "com.samsung.android.incallui",
+        "com.google.android.contacts",
+        "com.samsung.android.app.contacts",
+        "com.android.contacts",
+        "com.android.emergency",
+        "com.samsung.android.emergency",
         "com.android.server.telecom",
         "com.android.emergency"
     )
