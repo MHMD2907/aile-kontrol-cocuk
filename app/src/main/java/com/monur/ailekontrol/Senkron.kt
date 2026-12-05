@@ -1,4 +1,4 @@
-// surum: 1.0.0 - M-ONUR Aile Cocuk Kontrol - bulut senkronizasyonu (istek siniri, bolgeler, olaylar, gecmis)
+// surum: 1.3.0 - M-ONUR Aile Cocuk Kontrol - bulut senkronizasyonu (istek siniri, bolgeler, olaylar, gecmis)
 package com.monur.ailekontrol
 
 import android.Manifest
@@ -162,16 +162,39 @@ object Senkron {
 
     // Ek sure istegi; sinirlara takilirsa aciklama doner
     fun istekEngeli(c: Context): String? {
-        if (!Ayarlar.bagli(c)) return "Cihaz aileye bagli degil."
+        if (!Ayarlar.bagli(c)) return "Cihaz aileye bağlı değil."
         val maks = Ayarlar.istekMaks(c)
-        if (maks <= 0) return "Ek sure istegi ebeveynin tarafindan kapatildi."
+        if (maks <= 0) return "Ek süre isteme ebeveynin tarafından kapatıldı."
         val bekleyen = Ayarlar.istekZamani(c)
-        if (bekleyen > 0 && System.currentTimeMillis() - bekleyen < 60 * 60000L) return "Onceki istegin hala cevap bekliyor."
-        if (Ayarlar.istekSayisiBugun(c) >= maks) return "Bugunku istek hakkin bitti (" + maks + " istek)."
-        val gecen = (System.currentTimeMillis() - Ayarlar.sonIstek(c)) / 60000
-        val ara = Ayarlar.istekAra(c)
-        if (gecen < ara) return "Tekrar istemek icin " + (ara - gecen) + " dk beklemelisin."
+        if (bekleyen > 0 && System.currentTimeMillis() - bekleyen < 60 * 60000L) return "Önceki isteğin hâlâ cevap bekliyor."
+        // Sadece suresi bitmis / kilitli / az kalmisken istenebilir
+        val kalan = mevcutSureDk(c)
+        if (kalan == -1L) return "Şu an telefonun serbest, ek süreye gerek yok."
+        if (kalan > 5) return "Şu an " + kalan + " dk süren var. 5 dakikadan az kalınca isteyebilirsin."
+        if (Ayarlar.istekSayisiBugun(c) >= maks) return "Bugünkü istek hakkın bitti (" + maks + " istek)."
         return null
+    }
+
+    // Cocugun su an kullanabilecegi sure (dk). -1 = sinir yok (kilit yok, limit yok)
+    fun mevcutSureDk(c: Context): Long {
+        val bugun = bugunKullanimDk(c)
+        if (Ayarlar.kilitli(c)) return Ayarlar.kilitIzinKalan(c, bugun).coerceAtLeast(0L)
+        val limit = Ayarlar.etkinLimitDk(c)
+        if (limit <= 0) return -1L
+        return (limit - bugun).coerceAtLeast(0L)
+    }
+
+    fun bugunKullanimDk(c: Context): Long {
+        return try {
+            val usm = c.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+            val cal = Calendar.getInstance()
+            cal.set(Calendar.HOUR_OF_DAY, 0); cal.set(Calendar.MINUTE, 0); cal.set(Calendar.SECOND, 0); cal.set(Calendar.MILLISECOND, 0)
+            val ana = c.packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)?.activityInfo?.packageName
+            var t = 0L
+            for (u in usm.queryAndAggregateUsageStats(cal.timeInMillis, System.currentTimeMillis()).values)
+                if (u.packageName != c.packageName && u.packageName != ana) t += u.totalTimeInForeground
+            t / 60000
+        } catch (e: Exception) { 0L }
     }
 
     fun istekGonder(c: Context, dk: Int, sonuc: (Boolean, String) -> Unit) {

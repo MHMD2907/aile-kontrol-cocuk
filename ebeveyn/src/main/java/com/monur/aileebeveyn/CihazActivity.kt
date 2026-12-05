@@ -1,4 +1,4 @@
-// surum: 0.27.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
+// surum: 0.28.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
 package com.monur.aileebeveyn
 
 import android.annotation.SuppressLint
@@ -136,7 +136,6 @@ class CihazActivity : AppCompatActivity() {
     private lateinit var limitGrup: CipGrup
     private lateinit var hsGrup: CipGrup
     private lateinit var istekMaksGrup: CipGrup
-    private lateinit var istekAraGrup: CipGrup
     private lateinit var oyunGrup: CipGrup
     private lateinit var sosyalGrup: CipGrup
 
@@ -672,10 +671,7 @@ class CihazActivity : AppCompatActivity() {
             kaydet(hashMapOf("ayarlar.istekMaks" to n), if (n == 0) "Ek süre isteği kapatıldı" else "Günde en fazla " + n + " istek")
         }
         k.addView(istekMaksGrup.view, T.genis(T.dp(this, 6)))
-        istekAraGrup = cipGrup(listOf(Pair("Arada 15 dk", 15), Pair("Arada 30 dk", 30), Pair("Arada 1 sa", 60), Pair("Arada 2 sa", 120))) { dk ->
-            kaydet(hashMapOf("ayarlar.istekAra" to dk), "İki istek arası en az " + dk + " dk")
-        }
-        k.addView(istekAraGrup.view, T.genis(T.dp(this, 18)))
+        k.addView(T.yazi(this, "Çocuk sadece süresi bittiğinde, kilitliyken veya 5 dakikadan az kaldığında isteyebilir. Onaylasanız da reddetseniz de her istek bir haktan düşer.", 13f, T.SOLUK).also { it.setPadding(0, T.dp(this, 4), 0, T.dp(this, 8)) })
         return k
     }
 
@@ -1046,10 +1042,8 @@ class CihazActivity : AppCompatActivity() {
             else if (okBas >= 0 && okBit > okBas) "Pzt-Cuma " + Yardim.dkYaz(okBas) + " - " + Yardim.dkYaz(okBit) + " arası tümüyle kapalı (ders programı yok)"
             else "Şu an kapalı (saat seçilmedi)"
         val maks = (a["istekMaks"] as? Number)?.toInt() ?: 3
-        val ara = (a["istekAra"] as? Number)?.toInt() ?: 30
-        istekSinirYazi.text = "Ek süre istekleri: " + (if (maks == 0) "kapalı" else "günde en fazla " + maks + ", arada en az " + ara + " dk")
+        istekSinirYazi.text = "Çocuk günde kaç kez isteyebilir: " + (if (maks == 0) "kapalı" else maks.toString() + " kez")
         istekMaksGrup.secili(maks)
-        istekAraGrup.secili(ara)
         yeniOnayGuncelleniyor = true
         yeniOnaySw.isChecked = a["yeniOnay"] as? Boolean ?: false
         yeniOnayGuncelleniyor = false

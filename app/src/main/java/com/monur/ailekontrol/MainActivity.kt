@@ -287,7 +287,16 @@ class MainActivity : AppCompatActivity() {
             b.setPadding(p, p, p, p)
             k.addView(b, T.genis())
         } else {
-            k.addView(T.buton(this, "Ek Süre İste") { ekSureIste(this) { ciz() } }, T.genis())
+            val engel = Senkron.istekEngeli(this)
+            if (engel == null) {
+                val hak = Ayarlar.istekMaks(this) - Ayarlar.istekSayisiBugun(this)
+                k.addView(T.buton(this, "Ek Süre İste (" + hak + " hakkın var)") { ekSureIste(this) { ciz() } }, T.genis())
+            } else {
+                val e = T.yazi(this, engel, 14f, T.SOLUK)
+                e.gravity = Gravity.CENTER
+                e.setPadding(0, T.dp(this, 6), 0, T.dp(this, 6))
+                k.addView(e, T.genis())
+            }
         }
         sayfa.icerik.addView(k, T.genis(T.dp(this, 14)))
 
@@ -509,7 +518,7 @@ fun ekSureIste(a: AppCompatActivity, sonra: () -> Unit = {}) {
     val engel = Senkron.istekEngeli(a)
     if (engel != null) {
         AlertDialog.Builder(a)
-            .setTitle("Ek sure istenemiyor")
+            .setTitle("Şu an ek süre istenemez")
             .setMessage(engel)
             .setPositiveButton("Tamam", null)
             .show()
@@ -519,7 +528,7 @@ fun ekSureIste(a: AppCompatActivity, sonra: () -> Unit = {}) {
     val secenekler = arrayOf("15 dakika", "30 dakika", "1 saat")
     val dakikalar = intArrayOf(15, 30, 60)
     AlertDialog.Builder(a)
-        .setTitle("Ne kadar ek sure istiyorsun? (bugun " + kalan + " hakkin var)")
+        .setTitle("Ne kadar ek süre istiyorsun? (bugün " + kalan + " hakkın var)")
         .setItems(secenekler) { _, i ->
             Senkron.istekGonder(a, dakikalar[i]) { _, mesaj ->
                 a.runOnUiThread {
