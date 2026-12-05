@@ -1,4 +1,4 @@
-// surum: 1.0.2 - M-ONUR Aile Cocuk Kontrol (cocuk) - ana ekran (kurulum sihirbazi + sade gorunum)
+// surum: 1.5.0 - M-ONUR Aile Cocuk Kontrol (cocuk) - ana ekran (kurulum sihirbazi + sade gorunum)
 package com.monur.ailekontrol
 
 import android.Manifest
@@ -52,8 +52,35 @@ class MainActivity : AppCompatActivity() {
         guncellemeKontrol()
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+    }
+
+    private var sonucDialogAcik = false
+
+    // Ebeveynin cevabi okunmadiysa kapanmayan pencere goster
+    private fun istekSonucGoster() {
+        if (sonucDialogAcik || Ayarlar.istekSonucOkundu(this)) return
+        val metin = Ayarlar.istekSonucMetin(this)
+        if (metin.isEmpty()) return
+        sonucDialogAcik = true
+        val red = metin.contains("reddetti")
+        AlertDialog.Builder(this)
+            .setTitle(if (red) "❌ İsteğin reddedildi" else "✅ İsteğin onaylandı")
+            .setMessage(metin)
+            .setCancelable(false)
+            .setPositiveButton("Tamam") { _, _ ->
+                Ayarlar.istekSonucOkunduKaydet(this, true)
+                sonucDialogAcik = false
+                ciz()
+            }
+            .show()
+    }
+
     override fun onResume() {
         super.onResume()
+        istekSonucGoster()
         servisiBaslat()
         filtreSenkron()
         zamanlayici.removeCallbacks(tazele)
@@ -243,7 +270,7 @@ class MainActivity : AppCompatActivity() {
         val bekliyor = Ayarlar.istekZamani(this) > 0 &&
             System.currentTimeMillis() - Ayarlar.istekZamani(this) < 60 * 60000L
         val sonuc = Ayarlar.istekSonucMetin(this)
-        if (!bekliyor && sonuc.isNotEmpty() && System.currentTimeMillis() - Ayarlar.istekSonucZaman(this) < 30 * 60000L) {
+        if (!bekliyor && sonuc.isNotEmpty() && (!Ayarlar.istekSonucOkundu(this) || System.currentTimeMillis() - Ayarlar.istekSonucZaman(this) < 30 * 60000L)) {
             val red = sonuc.contains("reddetti")
             val s = T.yazi(this, sonuc, 14f, if (red) T.KIRMIZI else T.YESIL, true)
             s.gravity = Gravity.CENTER

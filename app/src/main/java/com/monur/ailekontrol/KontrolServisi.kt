@@ -150,8 +150,16 @@ class KontrolServisi : Service() {
             "Ebeveynin ek süre isteğini onayladı" + (if (dk > 0) ": +" + dk + " dk" else "") + "."
         } else "Ebeveynin ek süre isteğini reddetti."
         Ayarlar.istekSonucKaydet(this, metin, System.currentTimeMillis())
+        Ayarlar.istekZamaniKaydet(this, 0L)
         uyariBildir(13, if (onay > red) "İsteğin onaylandı" else "İsteğin reddedildi", metin)
-        Senkron.olayEkle(this, metin)
+        // Cevap cocugun ekraninda kalsin: "Tamam"a basana kadar kapanmaz
+        try {
+            val i = Intent(this, MainActivity::class.java)
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            i.putExtra("istekSonuc", true)
+            startActivity(i)
+        } catch (e: Exception) {
+        }
     }
 
     // Kalici bildirimde kalan sureyi goster (cocuk her uygulamada gorur)

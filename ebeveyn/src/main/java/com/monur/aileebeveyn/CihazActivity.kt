@@ -1,4 +1,4 @@
-// surum: 0.26.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
+// surum: 0.27.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
 package com.monur.aileebeveyn
 
 import android.annotation.SuppressLint
@@ -243,8 +243,10 @@ class CihazActivity : AppCompatActivity() {
             val kural = kurallarKarti()
             val uyg = uygulamalarKarti()
             val herZamanK = herZamanKarti()
+            val istekK = istekAyarKarti()
             if (ayarModu) {
                 ic.addView(kural, T.genis(bosluk))
+                ic.addView(istekK, T.genis(bosluk))
                 ic.addView(herZamanK, T.genis(bosluk))
                 ic.addView(uyg, T.genis(bosluk))
                 val cikar = T.buton(this, "Bu Cihazı Aileden Çıkar", T.KIRMIZI_ACIK, T.KIRMIZI) { cihaziCikar() }
@@ -659,6 +661,24 @@ class CihazActivity : AppCompatActivity() {
         return k
     }
 
+    // Cocugun "Ek Sure Iste" dugmesi icin sinirlar (ayar ekraninda ayri kart)
+    private fun istekAyarKarti(): View {
+        val k = T.kart(this)
+        k.addView(T.bolumBaslik(this, "Ek Süre İstekleri"))
+        // Ek sure istekleri
+        istekSinirYazi = T.yazi(this, "Ek süre istekleri", 14f, T.SOLUK)
+        k.addView(istekSinirYazi)
+        istekMaksGrup = cipGrup(listOf(Pair("Kapalı", 0), Pair("Günde 1", 1), Pair("Günde 2", 2), Pair("Günde 3", 3), Pair("Günde 5", 5))) { n ->
+            kaydet(hashMapOf("ayarlar.istekMaks" to n), if (n == 0) "Ek süre isteği kapatıldı" else "Günde en fazla " + n + " istek")
+        }
+        k.addView(istekMaksGrup.view, T.genis(T.dp(this, 6)))
+        istekAraGrup = cipGrup(listOf(Pair("Arada 15 dk", 15), Pair("Arada 30 dk", 30), Pair("Arada 1 sa", 60), Pair("Arada 2 sa", 120))) { dk ->
+            kaydet(hashMapOf("ayarlar.istekAra" to dk), "İki istek arası en az " + dk + " dk")
+        }
+        k.addView(istekAraGrup.view, T.genis(T.dp(this, 18)))
+        return k
+    }
+
     private fun kurallarKarti(): View {
         val k = T.kart(this)
         kurallarAcBtn = T.ikinci(this, "Kuralları Göster  \u25be") {
@@ -744,18 +764,6 @@ class CihazActivity : AppCompatActivity() {
             kaydet(hashMapOf<String, Any>("ayarlar.okulBas" to -1, "ayarlar.okulBit" to -1, "ayarlar.okulDers" to FieldValue.delete()), "Okul saati kapatıldı")
         }
         kr.addView(okulKapat)
-
-        // Ek sure istekleri
-        istekSinirYazi = T.yazi(this, "Ek sure istekleri", 14f, T.SOLUK)
-        kr.addView(istekSinirYazi)
-        istekMaksGrup = cipGrup(listOf(Pair("Kapalı", 0), Pair("Günde 1", 1), Pair("Günde 2", 2), Pair("Günde 3", 3), Pair("Günde 5", 5))) { n ->
-            kaydet(hashMapOf("ayarlar.istekMaks" to n), if (n == 0) "Ek süre isteği kapatıldı" else "Günde en fazla " + n + " istek")
-        }
-        kr.addView(istekMaksGrup.view, T.genis(T.dp(this, 6)))
-        istekAraGrup = cipGrup(listOf(Pair("Arada 15 dk", 15), Pair("Arada 30 dk", 30), Pair("Arada 1 sa", 60), Pair("Arada 2 sa", 120))) { dk ->
-            kaydet(hashMapOf("ayarlar.istekAra" to dk), "İki istek arası en az " + dk + " dk")
-        }
-        kr.addView(istekAraGrup.view, T.genis(T.dp(this, 18)))
 
         // Yeni uygulama onayi
         val yeniSatir = LinearLayout(this)
