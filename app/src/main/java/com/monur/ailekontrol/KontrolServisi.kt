@@ -1,4 +1,4 @@
-// surum: 1.5.0 - M-ONUR Aile Cocuk Kontrol - arka plan kontrol servisi (okul saati, uygulama limiti, caldir, yeni uygulama)
+// surum: 1.6.0 - M-ONUR Aile Cocuk Kontrol - arka plan kontrol servisi (okul saati, uygulama limiti, caldir, yeni uygulama)
 package com.monur.ailekontrol
 
 import android.app.NotificationChannel
@@ -470,6 +470,22 @@ class KontrolServisi : Service() {
             toplamZaman = 0L
             try { Senkron.durumGonder(this) } catch (e: Exception) {}
         }
+        // Engellenen uygulama kucuk pencerede (resim icinde resim) calmaya devam etmesin:
+        // engel surdukce ses odagini tut, uygulama oynatmayi durdurur
+        val ep = engelliPaket
+        if (ep != null) {
+            if (engelSebebi(ep) == null) {
+                engelliPaket = null
+                sesiBirak()
+            } else if ((pkg == packageName || pkg == anaEkranPaketi()) && System.currentTimeMillis() - sonSesKes > 3000) {
+                sesiKes()
+            }
+        }
+        // Telefon tamamen kapaliyken (kilit, uyku, ders, sure bitti) arka planda/kucuk pencerede ses caliyorsa durdur
+        if ((pkg == packageName || pkg == anaEkranPaketi()) && System.currentTimeMillis() - sonSesKes > 3000) {
+            val am = getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+            if (am.isMusicActive && engelSebebi("com.monur.genel.kontrol") != null) sesiKes()
+        }
         if (pkg == packageName) return
         if (pkg == anaEkranPaketi()) return
         if (herZamanIzinli.contains(pkg)) return
@@ -480,6 +496,43 @@ class KontrolServisi : Service() {
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         i.putExtra("sebep", sebep)
         startActivity(i)
+        engelliPaket = pkg
+        sesiKes()
+        try {
+            (getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).killBackgroundProcesses(pkg)
+        } catch (e: Exception) {
+        }
+    }
+
+    private var engelliPaket: String? = null
+    private var sonSesKes = 0L
+    private var odakIstegi: android.media.AudioFocusRequest? = null
+
+    private fun sesiKes() {
+        sonSesKes = System.currentTimeMillis()
+        try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+            if (Build.VERSION.SDK_INT >= 26) {
+                val r = odakIstegi ?: android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN)
+                    .setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_MOVIE).build())
+                    .setOnAudioFocusChangeListener { }
+                    .build().also { odakIstegi = it }
+                am.abandonAudioFocusRequest(r)
+                am.requestAudioFocus(r)
+            } else {
+                @Suppress("DEPRECATION")
+                am.requestAudioFocus(null, android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.AUDIOFOCUS_GAIN)
+            }
+        } catch (e: Exception) {
+        }
+    }
+
+    private fun sesiBirak() {
+        try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+            if (Build.VERSION.SDK_INT >= 26) odakIstegi?.let { am.abandonAudioFocusRequest(it) }
+        } catch (e: Exception) {
+        }
     }
 
     private fun engelSebebi(pkg: String): String? {
