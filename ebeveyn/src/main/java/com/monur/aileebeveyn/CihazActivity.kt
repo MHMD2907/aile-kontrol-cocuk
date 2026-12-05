@@ -1,4 +1,4 @@
-// surum: 0.23.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
+// surum: 0.24.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
 package com.monur.aileebeveyn
 
 import android.annotation.SuppressLint
@@ -48,6 +48,76 @@ class CihazActivity : AppCompatActivity() {
     private var sayacEtiket = "kalan süre"
     private var sayacDurdu = false
     private var ayarModu = false
+    private lateinit var herZamanKutu: LinearLayout
+    private var sonHerZamanImza = ""
+
+    // Kilitte, limitte, uyku/okul saatinde bile acik kalacak uygulamalar
+    private val iletisimPaketleri = listOf(
+        "com.whatsapp", "com.whatsapp.w4b", "org.telegram.messenger", "com.google.android.apps.messaging",
+        "com.samsung.android.messaging", "org.thoughtcrime.securesms", "com.google.android.apps.maps"
+    )
+
+    private fun herZamanKarti(): View {
+        val k = T.kart(this)
+        k.addView(T.bolumBaslik(this, "Her Zaman Açık Uygulamalar"))
+        k.addView(T.yazi(this, "Burada açtığınız uygulamalar kilitliyken, süre bitince, uyku ve ders saatinde de kullanılabilir.", 13f, T.SOLUK))
+        val sabit = T.yazi(this, "📞  Telefon, rehber ve acil arama: her zaman açık (güvenlik için kapatılamaz)", 14f, T.YAZI)
+        sabit.setPadding(0, T.dp(this, 10), 0, T.dp(this, 6))
+        k.addView(sabit)
+        herZamanKutu = LinearLayout(this)
+        herZamanKutu.orientation = LinearLayout.VERTICAL
+        k.addView(herZamanKutu, T.genis())
+        k.addView(T.ikinci(this, "+  Başka uygulama ekle") { herZamanEkle() }, T.genis(T.dp(this, 4)))
+        return k
+    }
+
+    private fun herZamanCiz(d: DocumentSnapshot, a: Map<*, *>) {
+        val secili = (a["herZaman"] as? List<*>)?.filterIsInstance<String>()?.toSet() ?: emptySet()
+        val uygulamalar = (d.get("uygulamalar") as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()
+        val adlar = LinkedHashMap<String, String>()
+        for (m in uygulamalar) { val p = m["p"] as? String ?: continue; adlar[p] = (m["ad"] as? String) ?: p }
+        // Gosterilecekler: telefonda yuklu iletisim uygulamalari + secilmis olanlar
+        val liste = (iletisimPaketleri.filter { adlar.containsKey(it) } + secili.sorted()).distinct()
+        val imza = liste.joinToString(",") + "|" + secili.sorted().joinToString(",")
+        if (imza == sonHerZamanImza) return
+        sonHerZamanImza = imza
+        herZamanKutu.removeAllViews()
+        if (liste.isEmpty()) {
+            herZamanKutu.addView(T.yazi(this, "Henüz seçili uygulama yok.", 13f, T.SOLUK))
+            return
+        }
+        for (p in liste) {
+            val satir = LinearLayout(this)
+            satir.orientation = LinearLayout.HORIZONTAL
+            satir.gravity = Gravity.CENTER_VERTICAL
+            satir.setPadding(0, T.dp(this, 6), 0, T.dp(this, 6))
+            satir.addView(T.yazi(this, adlar[p] ?: p, 15f, T.YAZI), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            val sw = SwitchCompat(this)
+            sw.isChecked = secili.contains(p)
+            sw.setOnCheckedChangeListener { _, acik ->
+                kaydet(hashMapOf<String, Any>("ayarlar.herZaman" to (if (acik) FieldValue.arrayUnion(p) else FieldValue.arrayRemove(p))),
+                    (adlar[p] ?: p) + (if (acik) " her zaman açık" else " artık normal kurallara tabi"))
+            }
+            satir.addView(sw)
+            herZamanKutu.addView(satir, T.genis())
+        }
+    }
+
+    private fun herZamanEkle() {
+        val d = son ?: return
+        val secili = (Yardim.ayarlar(d)["herZaman"] as? List<*>)?.filterIsInstance<String>()?.toSet() ?: emptySet()
+        val uyg = ((d.get("uygulamalar") as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList())
+            .mapNotNull { m -> val p = m["p"] as? String ?: return@mapNotNull null; p to ((m["ad"] as? String) ?: p) }
+            .filter { !secili.contains(it.first) }.sortedBy { it.second.lowercase() }
+        if (uyg.isEmpty()) { mesaj("Uygulama listesi çocuk cihazından bekleniyor"); return }
+        AlertDialog.Builder(this)
+            .setTitle("Her zaman açık olsun")
+            .setItems(uyg.map { it.second }.toTypedArray()) { _, i ->
+                kaydet(hashMapOf<String, Any>("ayarlar.herZaman" to FieldValue.arrayUnion(uyg[i].first)), uyg[i].second + " her zaman açık")
+            }
+            .setNegativeButton("Vazgeç", null)
+            .show()
+    }
 
     private fun ayarlariAc() {
         val i = Intent(this, CihazActivity::class.java)
@@ -162,10 +232,12 @@ class CihazActivity : AppCompatActivity() {
             val olay = olayKarti()
             val kural = kurallarKarti()
             val uyg = uygulamalarKarti()
+            val herZamanK = herZamanKarti()
             if (ayarModu) {
                 kurallarKutu.visibility = View.VISIBLE
                 kurallarAcBtn.visibility = View.GONE
                 ic.addView(kural, T.genis(bosluk))
+                ic.addView(herZamanK, T.genis(bosluk))
                 ic.addView(uyg, T.genis(bosluk))
                 val cikar = T.buton(this, "Bu Cihazı Aileden Çıkar", T.KIRMIZI_ACIK, T.KIRMIZI) { cihaziCikar() }
                 ic.addView(cikar, T.genis())
@@ -1000,6 +1072,7 @@ class CihazActivity : AppCompatActivity() {
 
         // Uygulamalar
         uygulamalariCiz(d, a)
+        herZamanCiz(d, a)
     }
 
     private fun haftaCiz(gunluk: Map<*, *>?) {
