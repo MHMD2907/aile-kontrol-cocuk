@@ -97,6 +97,7 @@ object Yardim {
         if (m["kullanim"] == false) l.add("Kullanim erisimi kapali (sure takibi calismaz)")
         if (m["ustte"] == false) l.add("Ustte gosterme kapali (engelleme calismaz)")
         if (m["koruma"] == false) l.add("Silme korumasi kapali (uygulama silinebilir)")
+        if (m["pil"] == false) l.add("Pil kısıtlaması açık: çocuk telefonu uygulamayı arka planda kapatıyor, kilit/konum/bildirim gecikir. Çocuk uygulamasındaki kurulum adımından 'Pil kısıtlamasını kaldır'ı yapın.")
         if (m["konum"] == false) l.add("Konum izni yok veya sadece acikken")
         return l
     }
@@ -108,7 +109,7 @@ object Yardim {
     fun halkaDegerleri(d: DocumentSnapshot): HalkaDeger {
         val bugun = bugunDk(d)
         val limit = limitBugun(d)
-        if (limit <= 0) return HalkaDeger(0f, T.ANA, saat(bugun), "bugun")
+        if (limit <= 0) return HalkaDeger(0f, T.ANA, saat(bugun), "bugün kullanım")
         val toplam = limit + ekDk(d)
         val oran = bugun.toFloat() / toplam.toFloat()
         val renk = when {
@@ -117,7 +118,7 @@ object Yardim {
             else -> T.YESIL
         }
         val kalan = toplam - bugun
-        return if (kalan > 0) HalkaDeger(oran, renk, saat(kalan), "kalan") else HalkaDeger(1f, T.KIRMIZI, "0:00", "doldu")
+        return if (kalan > 0) HalkaDeger(oran, renk, saat(kalan), "kalan süre") else HalkaDeger(1f, T.KIRMIZI, "0:00", "süre doldu")
     }
 }
 

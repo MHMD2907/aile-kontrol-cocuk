@@ -1,4 +1,4 @@
-// surum: 0.8.0 - M-ONUR Aile Cocuk Kontrol - izin ve koruma kontrolleri
+// surum: 0.9.0 - M-ONUR Aile Cocuk Kontrol - izin ve koruma kontrolleri
 package com.monur.ailekontrol
 
 import android.Manifest
@@ -35,16 +35,24 @@ object Izinler {
         return dpm.isAdminActive(ComponentName(c, AdminReceiver::class.java))
     }
 
+    // Pil kisitlamasi yok mu (arka planda kapanmamak icin)
+    fun pilMuaf(c: Context): Boolean = try {
+        (c.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isIgnoringBatteryOptimizations(c.packageName)
+    } catch (e: Exception) {
+        true
+    }
+
     // Engelleme icin sart olanlar
     fun servisHazir(c: Context): Boolean = kullanim(c) && ustte(c)
 
     // Kurulum sihirbazinin bitmesi icin sart olanlar
-    fun kurulumTamam(c: Context): Boolean = Ayarlar.bagli(c) && servisHazir(c) && koruma(c) && konum(c)
+    fun kurulumTamam(c: Context): Boolean = Ayarlar.bagli(c) && servisHazir(c) && koruma(c) && konum(c) && pilMuaf(c)
 
     fun ozet(c: Context): HashMap<String, Any> = hashMapOf(
         "kullanim" to kullanim(c),
         "ustte" to ustte(c),
         "konum" to (konum(c) && arkaPlanKonum(c)),
-        "koruma" to koruma(c)
+        "koruma" to koruma(c),
+        "pil" to pilMuaf(c)
     )
 }

@@ -133,6 +133,9 @@ class MainActivity : AppCompatActivity() {
                 Izinler.konum(this) && Izinler.arkaPlanKonum(this), "İzin ver") { konumIzniIste() },
             Adim("Silme koruması", "Uygulamanin ebeveyn izni olmadan silinmesini engeller.", Izinler.koruma(this), "Etkinleştir") {
                 yoneticiIste()
+            },
+            Adim("Pil kısıtlamasını kaldır", "Telefon uygulamayı arka planda kapatmasın; kilit, konum ve bildirimler hemen çalışsın. Açılan pencerede 'İzin ver' deyin.", Izinler.pilMuaf(this), "Kaldır") {
+                pilIzniIste()
             }
         )
         var ilkEksik = true
@@ -195,23 +198,16 @@ class MainActivity : AppCompatActivity() {
                 oran >= 0.75f -> T.TURUNCU
                 else -> T.YESIL
             }
-            halka.ayarla(oran, renk, saat(kalan), if (kalan > 0) "kalan sure" else "sure doldu")
+            halka.ayarla(oran, renk, saat(kalan), if (kalan > 0) "kalan süre" else "süre doldu")
         } else {
-            halka.ayarla(0f, T.ANA, saat(bugun), "bugun")
+            halka.ayarla(0f, T.ANA, saat(bugun), "bugün kullanım")
         }
         k.addView(halka)
 
-        val sayac = T.yazi(this, if (limit > 0) "Kalan " + ssFormat((limit - bugun).coerceAtLeast(0L)) else "Bugün: " + ssFormat(bugun), 30f, if (limit > 0 && limit - bugun <= 5) T.KIRMIZI else T.BASLIK, true)
-        sayac.gravity = Gravity.CENTER
-        sayac.setPadding(0, T.dp(this, 8), 0, 0)
-        k.addView(sayac, T.genis())
 
-        val ozet = T.yazi(this, "Bugun " + sure(bugun) + " kullandin", 17f, T.YAZI, true)
-        ozet.gravity = Gravity.CENTER
-        ozet.setPadding(0, T.dp(this, 14), 0, T.dp(this, 2))
-        k.addView(ozet, T.genis())
 
         val satirlar = mutableListOf<String>()
+        if (limit > 0) satirlar.add("Bugün kullanılan: " + sure(bugun))
         satirlar.add(if (limit > 0) (if (Ayarlar.haftaSonu()) "Hafta sonu suresi: " else "Gunluk sure: ") + sure(limit.toLong()) + (if (Ayarlar.ekDk(this) > 0) " (ek sure dahil)" else "") else "Günlük süre sınırı yok")
         val bas = Ayarlar.yatisBas(this)
         val bit = Ayarlar.yatisBit(this)
@@ -222,7 +218,7 @@ class MainActivity : AppCompatActivity() {
         if (Ayarlar.kilitli(this)) satirlar.add("Cihaz şu an ebeveynin tarafından kilitli")
         val detay = T.yazi(this, satirlar.joinToString("\n"), 14f, T.SOLUK)
         detay.gravity = Gravity.CENTER
-        detay.setPadding(0, 0, 0, T.dp(this, 16))
+        detay.setPadding(0, T.dp(this, 14), 0, T.dp(this, 16))
         k.addView(detay, T.genis())
 
         val bekliyor = Ayarlar.istekZamani(this) > 0 &&
@@ -337,6 +333,22 @@ class MainActivity : AppCompatActivity() {
     private fun servisiBaslat() {
         if (Izinler.servisHazir(this)) {
             ContextCompat.startForegroundService(this, Intent(this, KontrolServisi::class.java))
+        }
+    }
+
+    @android.annotation.SuppressLint("BatteryLife")
+    private fun pilIzniIste() {
+        Ayarlar.geciciIzinVer(this, 3) // ayar penceresi PIN ekranina takilmasin
+        try {
+            val i = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+            i.data = Uri.parse("package:" + packageName)
+            startActivity(i)
+        } catch (e: Exception) {
+            try {
+                startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            } catch (e2: Exception) {
+                mesaj("Ayarlar > Uygulamalar > Aile Çocuk Kontrol > Pil > Kısıtlanmamış seçin")
+            }
         }
     }
 
