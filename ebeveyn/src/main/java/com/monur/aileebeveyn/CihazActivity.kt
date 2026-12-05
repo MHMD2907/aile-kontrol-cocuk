@@ -1,4 +1,4 @@
-// surum: 0.17.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
+// surum: 0.18.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
 package com.monur.aileebeveyn
 
 import android.annotation.SuppressLint
@@ -930,9 +930,13 @@ class CihazActivity : AppCompatActivity() {
         js.append("]);")
         haritaJs(js.toString())
 
-        // Gecmis ve olaylar
-        haftaCiz(d.get("gunluk") as? Map<*, *>)
-        haftaOzetHesapla(d.get("gunluk") as? Map<*, *>, d.get("gunlukDetay") as? Map<*, *>)
+        // Gecmis ve olaylar - bugunku deger her zaman bugunDk'dan da gelsin
+        val gmap = HashMap<Any?, Any?>()
+        (d.get("gunluk") as? Map<*, *>)?.forEach { (k, v) -> gmap[k] = v }
+        val bugunAnahtar = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date())
+        if (((gmap[bugunAnahtar] as? Number)?.toLong() ?: 0L) < bugun) gmap[bugunAnahtar] = bugun
+        haftaCiz(gmap)
+        haftaOzetHesapla(gmap, d.get("gunlukDetay") as? Map<*, *>)
         olaylariCiz(d.get("olaylar") as? List<*>)
 
         // Uygulamalar
