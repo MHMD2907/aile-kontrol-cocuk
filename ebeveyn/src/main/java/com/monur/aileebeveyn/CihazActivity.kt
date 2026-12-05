@@ -1,4 +1,4 @@
-// surum: 0.29.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
+// surum: 0.30.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
 package com.monur.aileebeveyn
 
 import android.annotation.SuppressLint
@@ -962,10 +962,13 @@ class CihazActivity : AppCompatActivity() {
         else if (Yardim.limitBugun(d) > 0)
             "Günlük limit " + Yardim.sure(Yardim.limitBugun(d).toLong()) + (if (ek > 0) " + " + ek + " dk ek" else "") + "  ·  Kullanılan " + Yardim.sure(bugun)
         else
-            "Günlük limit yok (Kurallar'dan seçebilirsiniz)"
+            "Süre sınırı yok · Bugün " + Yardim.sure(bugun) + " kullanıldı"
         // Kalan sure sadece cemberde (saniyeli) gosterilir; burada tekrar yazilmaz
         if (Yardim.kilitli(d)) ozetYazi.text =
             if (izinKalan > 0) "🔓 Geçici açık · " + Yardim.kilitIzinDk(d) + " dk izin verildi, bitince kilitlenecek" else "🔒 Cihaz kilitli"
+        // Uygulama sinirlari ve okul/uyku gibi o an etkin kurali da belirt
+        val etkin = etkinKuralMetni(d)
+        if (etkin.isNotEmpty()) ozetYazi.text = ozetYazi.text.toString() + "\n" + etkin
         val pil = d.getLong("pil")
         val sarj = d.getBoolean("sarj") ?: false
         val koruma = (d.get("izinler") as? Map<*, *>)?.get("koruma") as? Boolean ?: true
@@ -1699,6 +1702,28 @@ class CihazActivity : AppCompatActivity() {
             if (dersListesi(a).isNotEmpty()) alanlar["ayarlar.okulDers"] = FieldValue.delete()
             kaydet(alanlar, "Okul saati kaydedildi")
         }, m / 60, m % 60, true).show()
+    }
+
+    // Su an telefonda etkin olan zaman kurali (uyku / ders)
+    private fun etkinKuralMetni(d: DocumentSnapshot): String {
+        val a = Yardim.ayarlar(d)
+        val cal = java.util.Calendar.getInstance()
+        val simdi = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)
+        val ys = (a["yatisBas"] as? Number)?.toInt() ?: -1
+        val yb = (a["yatisBit"] as? Number)?.toInt() ?: -1
+        if (ys >= 0 && yb >= 0 && ys != yb) {
+            val uyku = if (ys < yb) simdi in ys until yb else (simdi >= ys || simdi < yb)
+            if (uyku) return "🌙 Şu an uyku saati (" + Yardim.dkYaz(yb) + "'e kadar)"
+        }
+        val gun = cal.get(java.util.Calendar.DAY_OF_WEEK)
+        if (gun != java.util.Calendar.SATURDAY && gun != java.util.Calendar.SUNDAY) {
+            val ders = dersListesi(a).firstOrNull { simdi >= it.first && simdi < it.second }
+            if (ders != null) return "🏫 Şu an derste (" + Yardim.dkYaz(ders.second) + "'de teneffüs)"
+            val ob = (a["okulBas"] as? Number)?.toInt() ?: -1
+            val obt = (a["okulBit"] as? Number)?.toInt() ?: -1
+            if (dersListesi(a).isEmpty() && ob >= 0 && obt > ob && simdi >= ob && simdi < obt) return "🏫 Şu an okul saati (" + Yardim.dkYaz(obt) + "'e kadar)"
+        }
+        return ""
     }
 
     private fun dersListesi(a: Map<*, *>): List<Pair<Int, Int>> =
