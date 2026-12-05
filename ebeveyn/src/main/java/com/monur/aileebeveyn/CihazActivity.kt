@@ -1,4 +1,4 @@
-// surum: 0.28.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
+// surum: 0.29.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
 package com.monur.aileebeveyn
 
 import android.annotation.SuppressLint
@@ -218,13 +218,12 @@ class CihazActivity : AppCompatActivity() {
         sayfa = T.sayfa(this, "Cihaz", "Yukleniyor...")
         setContentView(sayfa.kok)
         if (!ayarModu) {
-            // Sol ustte ayar carki: bu cocugun Kurallar ve Uygulamalar ekranini acar
-            val ust = sayfa.kok.getChildAt(0) as LinearLayout
-            val cark = T.yazi(this, "⚙", 28f, android.graphics.Color.WHITE, true)
-            cark.setPadding(0, 0, T.dp(this, 12), 0)
-            cark.contentDescription = "Ayarlar"
-            cark.setOnClickListener { ayarlariAc() }
-            ust.addView(cark, 0)
+            // Sag ustte ayar carki: bu cocugun Kurallar ve Uygulamalar ekranini acar
+            sayfa.sag.text = "⚙"
+            sayfa.sag.textSize = 28f
+            sayfa.sag.contentDescription = "Ayarlar"
+            sayfa.sag.visibility = View.VISIBLE
+            sayfa.sag.setOnClickListener { ayarlariAc() }
         }
         val ic = sayfa.icerik
         val bosluk = T.dp(this, 14)
@@ -959,14 +958,14 @@ class CihazActivity : AppCompatActivity() {
             sayacTik = false
             sayacSn = -1L
         }
-        ozetYazi.text = if (Yardim.limitBugun(d) > 0)
+        ozetYazi.text = if (Yardim.kilitli(d)) ""
+        else if (Yardim.limitBugun(d) > 0)
             "Günlük limit " + Yardim.sure(Yardim.limitBugun(d).toLong()) + (if (ek > 0) " + " + ek + " dk ek" else "") + "  ·  Kullanılan " + Yardim.sure(bugun)
         else
             "Günlük limit yok (Kurallar'dan seçebilirsiniz)"
-        if (Yardim.kilitli(d)) ozetYazi.text = ozetYazi.text.toString() +
-            (if (izinKalan > 0) "\n🔓 Geçici açık: " + Yardim.sure(izinKalan) + " kaldı, sonra kilitlenecek" else "\n🔒 Cihaz kilitli")
-        if (sayacDurdu && (Yardim.kilitli(d) || Yardim.limitBugun(d) > 0)) ozetYazi.text = ozetYazi.text.toString() +
-            (if (!ekranAcik) "\n📱 Çocuğun ekranı kapalı, süre işlemiyor" else "\n📱 Çocuk ana ekranda veya kontrol uygulamasında, süre işlemiyor")
+        // Kalan sure sadece cemberde (saniyeli) gosterilir; burada tekrar yazilmaz
+        if (Yardim.kilitli(d)) ozetYazi.text =
+            if (izinKalan > 0) "🔓 Geçici açık · " + Yardim.kilitIzinDk(d) + " dk izin verildi, bitince kilitlenecek" else "🔒 Cihaz kilitli"
         val pil = d.getLong("pil")
         val sarj = d.getBoolean("sarj") ?: false
         val koruma = (d.get("izinler") as? Map<*, *>)?.get("koruma") as? Boolean ?: true
