@@ -356,13 +356,15 @@ class MainActivity : AppCompatActivity() {
             popupAcik = true
             AlertDialog.Builder(this)
                 .setTitle("Yeni uygulama")
-                .setMessage(cihazAd + " yeni bir uygulama yukledi:\n\n" + adi + "\n\nNe yapmak istersiniz?")
+                .setMessage(cihazAd + " yeni bir uygulama yükledi:\n\n" + adi + "\n\n" +
+                    (if ((d.get("ayarlar") as? Map<*, *>)?.get("yeniOnay") as? Boolean == true) "Siz onaylayana kadar çocuğun telefonunda açılmıyor." else "Onay ayarı kapalı olduğu için şu an kullanılabiliyor.") +
+                    "\nNe yapmak istersiniz?")
                 .setCancelable(false)
-                .setPositiveButton("Aç") { _, _ ->
+                .setPositiveButton("İzin ver") { _, _ ->
                     ref.update("ayarlar.engelli", FieldValue.arrayRemove(p), "yeniler", FieldValue.arrayRemove(p))
                     popupAcik = false
                 }
-                .setNegativeButton("Engelli kalsın") { _, _ ->
+                .setNegativeButton("Engelle") { _, _ ->
                     ref.update("ayarlar.engelli", FieldValue.arrayUnion(p), "yeniler", FieldValue.arrayRemove(p))
                     popupAcik = false
                 }

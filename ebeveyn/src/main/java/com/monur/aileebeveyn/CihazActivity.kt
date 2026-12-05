@@ -1,4 +1,4 @@
-// surum: 0.21.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
+// surum: 0.22.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
 package com.monur.aileebeveyn
 
 import android.annotation.SuppressLint
@@ -46,6 +46,7 @@ class CihazActivity : AppCompatActivity() {
     private var sayacTik = false
     private var sayacToplamSn: Long = 0L
     private var sayacEtiket = "kalan süre"
+    private var sayacDurdu = false
     private lateinit var durumYazi: TextView
     private lateinit var kilitBtn: TextView
     private lateinit var avatarYazi: TextView
@@ -218,7 +219,7 @@ class CihazActivity : AppCompatActivity() {
             else -> T.YESIL
         }
         halka.ayarla(if (sayacSn <= 0) 1f else oran, if (sayacSn <= 0) T.KIRMIZI else renk,
-            ssFormat(sayacSn), if (sayacSn > 0) sayacEtiket else (if (sayacEtiket == "izin kalan") "kilitlendi" else "süre doldu"))
+            ssFormat(sayacSn), if (sayacSn > 0) (if (sayacDurdu) "ekran kapalı · durdu" else sayacEtiket) else (if (sayacEtiket == "izin kalan") "kilitlendi" else "süre doldu"))
     }
 
     override fun onDestroy() {
@@ -821,12 +822,20 @@ class CihazActivity : AppCompatActivity() {
         val kalan = toplamLimit - bugun
         sayacYazi.visibility = View.GONE
         val izinKalan = Yardim.kilitIzinKalan(d)
+        // Sayac cocuk telefonundaki gercek kullanima gore: ekran kapaliysa durur
+        val ekranAcik = d.getBoolean("ekranAcik") ?: true
+        val canli = Yardim.cevrimici(d) && ekranAcik
+        val bugunSn = d.getLong("bugunSn") ?: bugun * 60L
+        val gecen = if (canli) ((System.currentTimeMillis() - (d.getLong("sonGorulme") ?: 0L)) / 1000L).coerceIn(0L, 90L) else 0L
+        sayacDurdu = Yardim.cevrimici(d) && !ekranAcik
         if (Yardim.kilitli(d)) {
             if (izinKalan > 0) {
+                val a0 = Yardim.ayarlar(d)
+                val baz = (a0["kilitIzinBaz"] as? Number)?.toLong() ?: 0L
                 sayacEtiket = "izin kalan"
                 sayacToplamSn = Yardim.kilitIzinDk(d).toLong() * 60L
-                sayacSn = izinKalan * 60L
-                sayacTik = Yardim.cevrimici(d)
+                sayacSn = (sayacToplamSn - (bugunSn - baz * 60L).coerceAtLeast(0L) - gecen).coerceAtLeast(0L)
+                sayacTik = canli
                 sayacYaz()
             } else {
                 sayacTik = false
@@ -835,8 +844,8 @@ class CihazActivity : AppCompatActivity() {
         } else if (Yardim.limitBugun(d) > 0) {
             sayacEtiket = "kalan süre"
             sayacToplamSn = toplamLimit.toLong() * 60L
-            sayacSn = (kalan.coerceAtLeast(0L)) * 60L
-            sayacTik = Yardim.cevrimici(d) && kalan > 0 && !Yardim.kilitli(d)
+            sayacSn = (toplamLimit.toLong() * 60L - bugunSn - gecen).coerceAtLeast(0L)
+            sayacTik = canli && sayacSn > 0
             sayacYaz()
         } else {
             sayacTik = false
@@ -848,6 +857,7 @@ class CihazActivity : AppCompatActivity() {
             "Günlük limit yok (Kurallar'dan seçebilirsiniz)"
         if (Yardim.kilitli(d)) ozetYazi.text = ozetYazi.text.toString() +
             (if (izinKalan > 0) "\n🔓 Geçici açık: " + Yardim.sure(izinKalan) + " kaldı, sonra kilitlenecek" else "\n🔒 Cihaz kilitli")
+        if (sayacDurdu) ozetYazi.text = ozetYazi.text.toString() + "\n📱 Çocuğun ekranı kapalı, süre işlemiyor"
         val pil = d.getLong("pil")
         val sarj = d.getBoolean("sarj") ?: false
         val koruma = (d.get("izinler") as? Map<*, *>)?.get("koruma") as? Boolean ?: true

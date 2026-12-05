@@ -1,4 +1,4 @@
-// surum: 1.1.0 - M-ONUR Aile Cocuk Kontrol - arka plan kontrol servisi (okul saati, uygulama limiti, caldir, yeni uygulama)
+// surum: 1.2.0 - M-ONUR Aile Cocuk Kontrol - arka plan kontrol servisi (okul saati, uygulama limiti, caldir, yeni uygulama)
 package com.monur.ailekontrol
 
 import android.app.NotificationChannel
@@ -74,9 +74,46 @@ class KontrolServisi : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    // Ekran acilip kapaninca ebeveyne hemen bildir (sayac orada da durup devam etsin);
+    // yeni uygulama yuklenince hemen kontrol et
+    private val olayAlici = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            try {
+                when (i.action) {
+                    Intent.ACTION_SCREEN_ON, Intent.ACTION_SCREEN_OFF -> {
+                        sonDurum = System.currentTimeMillis()
+                        Senkron.durumGonder(this@KontrolServisi)
+                        if (i.action == Intent.ACTION_SCREEN_ON) bildirimGuncelle()
+                    }
+                }
+            } catch (e: Exception) {
+            }
+        }
+    }
+    private val paketAlici = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            try {
+                if (i.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return
+                sonYeniKontrol = System.currentTimeMillis()
+                Senkron.yeniUygulamaKontrol(this@KontrolServisi)
+            } catch (e: Exception) {
+            }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         bildirimBaslat()
+        try {
+            val f1 = android.content.IntentFilter()
+            f1.addAction(Intent.ACTION_SCREEN_ON)
+            f1.addAction(Intent.ACTION_SCREEN_OFF)
+            androidx.core.content.ContextCompat.registerReceiver(this, olayAlici, f1, androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
+            val f2 = android.content.IntentFilter(Intent.ACTION_PACKAGE_ADDED)
+            f2.addDataScheme("package")
+            androidx.core.content.ContextCompat.registerReceiver(this, paketAlici, f2, androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
+        } catch (e: Exception) {
+        }
         handler.post(dongu)
     }
 
@@ -84,10 +121,50 @@ class KontrolServisi : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacks(dongu)
+        try { unregisterReceiver(olayAlici) } catch (e: Exception) {}
+        try { unregisterReceiver(paketAlici) } catch (e: Exception) {}
         dinleyici?.remove()
         dinleyici = null
         super.onDestroy()
     }
+
+    private var sonBildirim = 0L
+
+    // Kalici bildirimde kalan sureyi goster (cocuk her uygulamada gorur)
+    private fun bildirimGuncelle() {
+        val bugun = bugunToplamDk()
+        val metin: String
+        val baslik: String
+        if (Ayarlar.kilitli(this)) {
+            val k = Ayarlar.kilitIzinKalan(this, bugun)
+            if (k > 0) { baslik = "İzin verilen süre: " + saatYaz(k) + " kaldı"; metin = "Süre bitince cihaz tekrar kilitlenecek" }
+            else { baslik = "Cihaz kilitli"; metin = "Ebeveyn cihazı kilitledi" }
+        } else {
+            val limit = Ayarlar.etkinLimitDk(this)
+            if (limit > 0) {
+                val k = (limit - bugun).coerceAtLeast(0L)
+                baslik = if (k > 0) "Kalan süre: " + saatYaz(k) else "Bugünkü süre doldu"
+                metin = "Bugün kullanılan " + saatYaz(bugun) + " / " + saatYaz(limit.toLong()) + " · ekran kapalıyken süre durur"
+            } else {
+                baslik = "Aile Kontrol aktif"
+                metin = "Bugün kullanılan " + saatYaz(bugun) + " · günlük sınır yok"
+            }
+        }
+        val b = NotificationCompat.Builder(this, "aile_kontrol")
+            .setContentTitle(baslik)
+            .setContentText(metin)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(android.app.PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), android.app.PendingIntent.FLAG_IMMUTABLE))
+            .build()
+        try {
+            (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(1, b)
+        } catch (e: Exception) {
+        }
+    }
+
+    private fun saatYaz(dk: Long): String = if (dk >= 60) (dk / 60).toString() + " sa " + (dk % 60) + " dk" else dk.toString() + " dk"
 
     private fun bildirimBaslat() {
         val kanal = "aile_kontrol"
@@ -147,7 +224,12 @@ class KontrolServisi : Service() {
         }
         val simdi = System.currentTimeMillis()
         canliKontrol()
-        if (simdi - sonDurum > 60000) {
+        val ekranAcik = (getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isInteractive
+        if (ekranAcik && simdi - sonBildirim > 30000) {
+            sonBildirim = simdi
+            bildirimGuncelle()
+        }
+        if (simdi - sonDurum > (if (ekranAcik) 30000 else 120000)) {
             sonDurum = simdi
             Senkron.durumGonder(this)
             izinDegisimKontrol()
@@ -312,6 +394,7 @@ class KontrolServisi : Service() {
 
     private fun engelSebebi(pkg: String): String? {
         if (System.currentTimeMillis() < Ayarlar.geciciIzinBitis(this)) return null
+        if (Ayarlar.onayBekleyen(this).contains(pkg)) return "Bu uygulama yeni yüklendi. Ebeveyn onaylayınca açılacak."
         if (Ayarlar.kilitli(this)) {
             val izinKalan = Ayarlar.kilitIzinKalan(this, bugunToplamDk())
             if (izinKalan <= 0) {

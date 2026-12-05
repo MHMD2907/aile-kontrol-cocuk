@@ -87,6 +87,14 @@ object Senkron {
 
     fun uzakAyarUygula(c: Context, d: DocumentSnapshot) {
         val ham = d.get("ayarlar") as? Map<*, *> ?: return
+        // Ebeveyn yeni uygulama icin karar verdiyse (yeniler listesinden cikti) bekletmeyi kaldir;
+        // bundan sonra acik/engelli durumu ebeveynin engelli listesine gore belirlenir
+        val bulutYeniler = (d.get("yeniler") as? List<*>)?.filterIsInstance<String>()?.toSet() ?: emptySet()
+        val karar = Ayarlar.onayIletilen(c).filter { !bulutYeniler.contains(it) }.toSet()
+        if (karar.isNotEmpty()) {
+            Ayarlar.onayBekleyenKaydet(c, Ayarlar.onayBekleyen(c) - karar)
+            Ayarlar.onayIletilenKaydet(c, Ayarlar.onayIletilen(c) - karar)
+        }
         (ham["limitDk"] as? Number)?.let { Ayarlar.limitKaydet(c, it.toInt()) }
         val bas = (ham["yatisBas"] as? Number)?.toInt()
         val bit = (ham["yatisBit"] as? Number)?.toInt()
@@ -242,6 +250,8 @@ object Senkron {
         val veri = hashMapOf<String, Any>(
             "sonGorulme" to System.currentTimeMillis(),
             "bugunDk" to toplam / 60000,
+            "bugunSn" to toplam / 1000,
+            "ekranAcik" to ((c.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isInteractive),
             "kullanim" to liste,
             "surum" to BuildConfig.VERSION_CODE,
             "izinler" to Izinler.ozet(c),
@@ -281,22 +291,23 @@ object Senkron {
         val paketler = simdiki.map { it.first }.toSet()
         val bilinen = Ayarlar.bilinenUygulamalar(c)
         Ayarlar.bilinenKaydet(c, paketler)
+        // Kaldirilan uygulamalar bekleme listesinden duser
+        val bek = Ayarlar.onayBekleyen(c)
+        if (bek.any { !paketler.contains(it) }) {
+            Ayarlar.onayBekleyenKaydet(c, bek.filter { paketler.contains(it) }.toSet())
+            Ayarlar.onayIletilenKaydet(c, Ayarlar.onayIletilen(c).filter { paketler.contains(it) }.toSet())
+        }
+        if (!Ayarlar.bagli(c)) return
+        // Daha once buluta iletilemeyenleri tekrar gonder
+        for (p in Ayarlar.onayBekleyen(c) - Ayarlar.onayIletilen(c)) onayIlet(c, p)
         if (bilinen.isEmpty()) return
         val yeniler = simdiki.filter { !bilinen.contains(it.first) }
         if (yeniler.isEmpty()) return
-        if (!Ayarlar.bagli(c)) return
         uygulamaListesiGonder(c)
         for ((p, ad) in yeniler) {
             if (Ayarlar.yeniOnay(c)) {
-                Ayarlar.engelliKaydet(c, Ayarlar.engelliler(c) + p)
-                Bulut.girisYap(c, {
-                    cihazRef(c).update(
-                        mapOf<String, Any>(
-                            "ayarlar.engelli" to FieldValue.arrayUnion(p),
-                            "yeniler" to FieldValue.arrayUnion(p)
-                        )
-                    )
-                })
+                Ayarlar.onayBekleyenKaydet(c, Ayarlar.onayBekleyen(c) + p)
+                onayIlet(c, p)
                 olayEkle(c, "Yeni uygulama yuklendi: " + ad + " (onay bekliyor)")
             } else {
                 Bulut.girisYap(c, {
@@ -305,6 +316,17 @@ object Senkron {
                 olayEkle(c, "Yeni uygulama yuklendi: " + ad)
             }
         }
+    }
+
+    private fun onayIlet(c: Context, p: String) {
+        Bulut.girisYap(c, {
+            cihazRef(c).update(
+                mapOf<String, Any>(
+                    "ayarlar.engelli" to FieldValue.arrayUnion(p),
+                    "yeniler" to FieldValue.arrayUnion(p)
+                )
+            ).addOnSuccessListener { Ayarlar.onayIletilenKaydet(c, Ayarlar.onayIletilen(c) + p) }
+        })
     }
 
     fun konumGonder(c: Context) {

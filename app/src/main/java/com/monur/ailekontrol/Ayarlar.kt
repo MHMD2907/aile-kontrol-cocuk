@@ -139,6 +139,12 @@ object Ayarlar {
     // Yeni uygulama onayi
     fun yeniOnay(c: Context): Boolean = sp(c).getBoolean("yeni_onay", false)
     fun yeniOnayKaydet(c: Context, b: Boolean) = sp(c).edit().putBoolean("yeni_onay", b).apply()
+    // Ebeveyn karari gelene kadar telefonda kilitli tutulan yeni uygulamalar (internet olmasa da gecerli)
+    fun onayBekleyen(c: Context): Set<String> = sp(c).getStringSet("onay_bek", emptySet()) ?: emptySet()
+    fun onayBekleyenKaydet(c: Context, s: Set<String>) = sp(c).edit().putStringSet("onay_bek", HashSet(s)).apply()
+    // Buluta ulastirilmis bekleyenler (karar ancak bunlar icin okunur)
+    fun onayIletilen(c: Context): Set<String> = sp(c).getStringSet("onay_ilet", emptySet()) ?: emptySet()
+    fun onayIletilenKaydet(c: Context, s: Set<String>) = sp(c).edit().putStringSet("onay_ilet", HashSet(s)).apply()
     fun bilinenUygulamalar(c: Context): Set<String> = sp(c).getStringSet("bilinen_uyg", emptySet()) ?: emptySet()
     fun bilinenKaydet(c: Context, s: Set<String>) = sp(c).edit().putStringSet("bilinen_uyg", HashSet(s)).apply()
 
