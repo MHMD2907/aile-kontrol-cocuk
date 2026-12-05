@@ -66,6 +66,26 @@ object Yardim {
     fun uyeKayitli(c: Context): String = sp(c).getString("uye_kayitli", "") ?: ""
     fun uyeKayitliKaydet(c: Context, s: String) = sp(c).edit().putString("uye_kayitli", s).apply()
 
+    // Bu telefonu kullanan ebeveynin adi (islemlerde "kim yapti" icin)
+    fun ebeveynAdi(c: Context): String = sp(c).getString("ebeveyn_adi", "") ?: ""
+    fun ebeveynAdiKaydet(c: Context, ad: String) = sp(c).edit().putString("ebeveyn_adi", ad.trim().take(20)).apply()
+
+    // Ebeveyn islem gunlugu: cihaz belgesindeki "ebeveynOlaylar" (son 30). Cocugun olaylarindan ayri tutulur.
+    fun ebeveynOlayListe(c: Context, d: DocumentSnapshot?, metin: String): List<Map<String, Any>> {
+        val kim = ebeveynAdi(c).ifEmpty { "Bir ebeveyn" }
+        val yeni = ArrayList<Map<String, Any>>()
+        yeni.add(mapOf("t" to System.currentTimeMillis(), "m" to kim + ": " + metin, "e" to true))
+        val eski = (d?.get("ebeveynOlaylar") as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()
+        for (m in eski.take(29)) {
+            yeni.add(mapOf("t" to ((m["t"] as? Number)?.toLong() ?: 0L), "m" to ((m["m"] as? String) ?: ""), "e" to true))
+        }
+        return yeni
+    }
+
+    fun ebeveynOlayYaz(c: Context, ref: com.google.firebase.firestore.DocumentReference, d: DocumentSnapshot?, metin: String) {
+        ref.update("ebeveynOlaylar", ebeveynOlayListe(c, d, metin))
+    }
+
     fun limitYaz(dk: Int): String = if (dk <= 0) "Limitsiz" else sure(dk.toLong())
 
     // ---- Cihaz belgesinden ortak okumalar ----

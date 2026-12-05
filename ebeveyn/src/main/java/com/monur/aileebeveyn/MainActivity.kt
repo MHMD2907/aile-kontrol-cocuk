@@ -1,4 +1,4 @@
-// surum: 0.21.0 - M-ONUR Aile Kontrol Ebeveyn - ana ekran (modern, bildirim)
+// surum: 0.22.0 - M-ONUR Aile Kontrol Ebeveyn - ana ekran (modern, bildirim)
 package com.monur.aileebeveyn
 
 import android.Manifest
@@ -207,7 +207,33 @@ class MainActivity : AppCompatActivity() {
         }, { bilgi?.text = it })
     }
 
+    // Islem gunlugunde "kim yapti" icin ebeveynin adini bir kez sor
+    private fun adSorGerekirse() {
+        if (Yardim.ebeveynAdi(this).isNotEmpty()) return
+        adSor()
+    }
+
+    fun adSor() {
+        val alan = EditText(this)
+        alan.hint = "Örn. Onur, Anne, Baba"
+        alan.setText(Yardim.ebeveynAdi(this))
+        val kap = LinearLayout(this)
+        kap.setPadding(T.dp(this, 20), 0, T.dp(this, 20), 0)
+        kap.addView(alan, T.genis())
+        AlertDialog.Builder(this)
+            .setTitle("Adınız")
+            .setMessage("İki ebeveyn aynı uygulamayı kullandığında, yapılan işlemlerde kimin yaptığı bu adla görünür (örn. 'Onur: 15 dk ek süre verdi').")
+            .setView(kap)
+            .setPositiveButton("Kaydet") { _, _ ->
+                val ad = alan.text.toString().trim()
+                if (ad.isNotEmpty()) Yardim.ebeveynAdiKaydet(this, ad)
+            }
+            .setNegativeButton("Sonra", null)
+            .show()
+    }
+
     private fun cihazlariDinle() {
+            adSorGerekirse()
             dinleyici?.remove()
             dinleyici = Bulut.db().collection("aileler").document(Yardim.aileId(this))
                 .collection("cihazlar")
@@ -415,10 +441,12 @@ class MainActivity : AppCompatActivity() {
                 .setCancelable(false)
                 .setPositiveButton("İzin ver") { _, _ ->
                     ref.update("ayarlar.engelli", FieldValue.arrayRemove(p), "yeniler", FieldValue.arrayRemove(p))
+                    Yardim.ebeveynOlayYaz(this, ref, d, "yeni uygulamaya izin verdi: " + adi)
                     popupAcik = false
                 }
                 .setNegativeButton("Engelle") { _, _ ->
                     ref.update("ayarlar.engelli", FieldValue.arrayUnion(p), "yeniler", FieldValue.arrayRemove(p))
+                    Yardim.ebeveynOlayYaz(this, ref, d, "yeni uygulamayı engelledi: " + adi)
                     popupAcik = false
                 }
                 .setNeutralButton("Sonra") { _, _ -> popupAcik = false }

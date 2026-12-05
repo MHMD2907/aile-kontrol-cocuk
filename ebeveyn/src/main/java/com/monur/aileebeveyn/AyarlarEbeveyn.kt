@@ -22,7 +22,27 @@ class AyarlarEbeveyn : AppCompatActivity() {
         val e = T.kart(this)
         e.addView(T.bolumBaslik(this, "Ekleme"))
         e.addView(T.buton(this, "+ Çocuk Cihazı Ekle") { cihazEkle() }, T.genis(T.dp(this, 8)))
-        e.addView(T.ikinci(this, "Ebeveyn Davet Et") { esEkle() }, T.genis())
+        e.addView(T.ikinci(this, "Ebeveyn Davet Et") { esEkle() }, T.genis(T.dp(this, 8)))
+        val adBtn = T.ikinci(this, "Adım: " + Yardim.ebeveynAdi(this).ifEmpty { "belirtilmedi" }) {}
+        adBtn.setOnClickListener {
+            val alan = android.widget.EditText(this)
+            alan.setText(Yardim.ebeveynAdi(this))
+            alan.hint = "Örn. Onur, Anne, Baba"
+            val kap = LinearLayout(this)
+            kap.setPadding(T.dp(this, 20), 0, T.dp(this, 20), 0)
+            kap.addView(alan, T.genis())
+            AlertDialog.Builder(this)
+                .setTitle("Adınız")
+                .setMessage("Yapılan işlemlerde kimin yaptığı bu adla görünür.")
+                .setView(kap)
+                .setPositiveButton("Kaydet") { _, _ ->
+                    Yardim.ebeveynAdiKaydet(this, alan.text.toString())
+                    adBtn.text = "Adım: " + Yardim.ebeveynAdi(this).ifEmpty { "belirtilmedi" }
+                }
+                .setNegativeButton("İptal", null)
+                .show()
+        }
+        e.addView(adBtn, T.genis())
         kok.addView(e, T.genis(T.dp(this, 14)))
 
         // --- Bildirimler ---

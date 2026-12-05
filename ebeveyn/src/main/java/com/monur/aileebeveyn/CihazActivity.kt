@@ -1,4 +1,4 @@
-// surum: 0.32.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
+// surum: 0.33.0 - M-ONUR Aile Kontrol Ebeveyn - cihaz detay (canli harita, ek sure, bolgeler, okul, uygulama limiti, gecmis)
 package com.monur.aileebeveyn
 
 import android.annotation.SuppressLint
@@ -894,7 +894,7 @@ class CihazActivity : AppCompatActivity() {
             cb.setOnCheckedChangeListener { _, isaretli ->
                 if (!isaretli) {
                     ref.update("ayarlar.engelli", FieldValue.arrayRemove(p), "yeniler", FieldValue.arrayRemove(p))
-                        .addOnSuccessListener { mesaj(adi + " acildi") }
+                        .addOnSuccessListener { mesaj(adi + " açıldı"); Yardim.ebeveynOlayYaz(this, ref, son, adi + " açıldı") }
                         .addOnFailureListener { mesaj("Hata: " + it.message) }
                 }
             }
@@ -1052,7 +1052,12 @@ class CihazActivity : AppCompatActivity() {
         if (((gmap[bugunAnahtar] as? Number)?.toLong() ?: 0L) < bugun) gmap[bugunAnahtar] = bugun
         haftaCiz(gmap)
         haftaOzetHesapla(gmap, d.get("gunlukDetay") as? Map<*, *>)
-        olaylariCiz(d.get("olaylar") as? List<*>)
+        // Cocugun olaylari + ebeveyn islemleri, zamana gore tek listede
+        val tumOlaylar = ArrayList<Map<*, *>>()
+        (d.get("olaylar") as? List<*>)?.mapNotNull { it as? Map<*, *> }?.let { tumOlaylar.addAll(it) }
+        (d.get("ebeveynOlaylar") as? List<*>)?.mapNotNull { it as? Map<*, *> }?.let { tumOlaylar.addAll(it) }
+        tumOlaylar.sortByDescending { (it["t"] as? Number)?.toLong() ?: 0L }
+        olaylariCiz(tumOlaylar)
 
         // Uygulamalar
         uygulamalariCiz(d, a)
@@ -1167,7 +1172,8 @@ class CihazActivity : AppCompatActivity() {
             satir.orientation = LinearLayout.HORIZONTAL
             satir.setPadding(0, T.dp(this, 4), 0, T.dp(this, 4))
             satir.addView(T.yazi(this, Yardim.saatYaz(t), 13f, T.SOLUK), LinearLayout.LayoutParams(T.dp(this, 96), LinearLayout.LayoutParams.WRAP_CONTENT))
-            satir.addView(T.yazi(this, (o["m"] as? String) ?: "", 14f, T.YAZI), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            val ebeveyn = o["e"] == true
+            satir.addView(T.yazi(this, (if (ebeveyn) "👤 " else "") + ((o["m"] as? String) ?: ""), 14f, if (ebeveyn) T.BASLIK else T.YAZI), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             olayKutu.addView(satir, T.genis())
         }
     }
@@ -1285,7 +1291,7 @@ class CihazActivity : AppCompatActivity() {
                     // acik = izinli, kapali = engelli
                     val deger = if (acik) FieldValue.arrayRemove(p) else FieldValue.arrayUnion(p)
                     ref.update("ayarlar.engelli", deger, "yeniler", FieldValue.arrayRemove(p))
-                        .addOnSuccessListener { mesaj(adi + (if (acik) " izinli" else " engellendi")) }
+                        .addOnSuccessListener { mesaj(adi + (if (acik) " izinli" else " engellendi")); Yardim.ebeveynOlayYaz(this, ref, son, adi + (if (acik) " açıldı" else " engellendi")) }
                         .addOnFailureListener { mesaj("Hata: " + it.message) }
                 }
                 satir.addView(sw)
@@ -1338,7 +1344,7 @@ class CihazActivity : AppCompatActivity() {
                         .setItems(sureler) { _, j ->
                             val deger: Any = if (dk[j] == 0) FieldValue.delete() else dk[j]
                             ref.update(com.google.firebase.firestore.FieldPath.of("ayarlar", "uygLimit", p), deger, com.google.firebase.firestore.FieldPath.of("yeniler"), FieldValue.arrayRemove(p))
-                                .addOnSuccessListener { mesaj(adi + ": " + sureler[j]) }
+                                .addOnSuccessListener { mesaj(adi + ": " + sureler[j]); Yardim.ebeveynOlayYaz(this, ref, son, adi + " günlük süresi: " + sureler[j]) }
                                 .addOnFailureListener { mesaj("Hata: " + it.message) }
                         }
                         .show()
@@ -1361,7 +1367,10 @@ class CihazActivity : AppCompatActivity() {
     // ================= Islemler =================
 
     private fun kaydet(alanlar: Map<String, Any>, basari: String) {
-        ref.update(alanlar)
+        // Yapilan islem, yapan ebeveynin adiyla gunluge yazilir (iki ebeveyn de gorur)
+        val tum = HashMap<String, Any>(alanlar)
+        tum["ebeveynOlaylar"] = Yardim.ebeveynOlayListe(this, son, basari)
+        ref.update(tum)
             .addOnSuccessListener { mesaj(basari) }
             .addOnFailureListener { mesaj("Hata: " + it.message) }
     }
@@ -1786,7 +1795,7 @@ class CihazActivity : AppCompatActivity() {
             .setMessage(ad + " cihazındaki silme koruması kaldırılacak. Çocuk cihazı internete bağlıyken birkaç saniye içinde uygulanır; sonra o cihazdan uygulamayı silebilirsiniz. Devam edilsin mi?")
             .setPositiveButton("Kaldır") { _, _ ->
                 ref.update("korumaKaldir", System.currentTimeMillis())
-                    .addOnSuccessListener { mesaj("Komut gönderildi. Çocuk cihazında koruma kaldırılıyor.") }
+                    .addOnSuccessListener { mesaj("Komut gönderildi. Çocuk cihazında koruma kaldırılıyor."); Yardim.ebeveynOlayYaz(this, ref, son, "silme korumasını kaldırdı") }
                     .addOnFailureListener { mesaj("Hata: " + it.message) }
             }
             .setNegativeButton("Vazgeç", null)
